@@ -19,6 +19,12 @@ oswa vye òdinatè, **san entènèt** e san enstale anyen.
 
 > 🇫🇷 [Version française plus bas](#français).
 
+![Biwo TiShell OS ak tèminal la ki louvri sou banyè a](screenshots/accueil.jpg)
+
+| Tèminal / Terminal | Misyon / Missions |
+|---|---|
+| ![Kòmand ls, pwd, whoami ak mkdir nan tèminal la](screenshots/terminal.jpg) | ![Prezantasyon misyon 02 an ASCII](screenshots/mission.jpg) |
+
 Li fèt pou etidyan ki pa ka enstale Linux: pa gen ase memwa, vityalizasyon pa mache, oswa pa gen koneksyon.
 
 **Atansyon: se yon similasyon.** TiShell OS pa yon vrè sistèm operasyon. Li pa ranplase sistèm aparèy ou, li pa manyen
