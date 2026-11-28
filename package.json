@@ -1,0 +1,7 @@
+{
+  "name": "tishell-os",
+  "version": "0.1.0",
+  "description": "Système Linux simulé pour apprendre le terminal — fonctionne sans internet",
+  "license": "MIT",
+  "scripts": { "test": "node test/run.js", "build": "node tools/build.js", "icons": "node tools/icons.js" }
+}

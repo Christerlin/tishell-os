@@ -1,0 +1,50 @@
+{
+  "id": "egzanp",
+  "title": { "fr": "Paquet d'exemple", "kr": "Pakè egzanp" },
+  "levels": [{ "fr": "Pour aller plus loin", "kr": "Pou ale pi lwen" }],
+  "missions": [
+    {
+      "id": "kont",
+      "code": "RECENSEMENT",
+      "icon": "hash",
+      "level": 1,
+      "title": { "fr": "Qui a un shell ?", "kr": "Kiyès ki gen yon shell?" },
+      "goal": {
+        "fr": "Dans ~/egzanp/kont.txt, chaque ligne décrit un compte (nom:shell). Combien de comptes utilisent /bin/bash ? Le drapeau est TISHELL{nombre}.",
+        "kr": "Nan ~/egzanp/kont.txt, chak liy dekri yon kont (non:shell). Konbe kont ki sèvi ak /bin/bash? Drapo a se TISHELL{kantite}."
+      },
+      "hints": [
+        { "fr": "`grep -c MOTIF FICHIER` compte les lignes qui contiennent le motif.", "kr": "`grep -c MODÈL FICHYE` konte liy ki gen modèl la." },
+        { "fr": "`grep -c bash ~/egzanp/kont.txt`", "kr": "`grep -c bash ~/egzanp/kont.txt`" }
+      ],
+      "setup": [
+        { "path": "~/egzanp/kont.txt", "content": "ana:/bin/bash\nbob:/usr/sbin/nologin\nkarl:/bin/bash\ndina:/bin/sh\nelsa:/bin/bash\nfito:/usr/sbin/nologin\n" }
+      ],
+      "check": { "type": "flag", "value": "TISHELL{3}" },
+      "clean": ["~/egzanp/kont.txt"]
+    },
+    {
+      "id": "sov",
+      "code": "COFFRE",
+      "icon": "lock",
+      "level": 1,
+      "title": { "fr": "Une sauvegarde en lecture seule", "kr": "Yon sovgad ki ka li sèlman" },
+      "goal": {
+        "fr": "Copie ~/egzanp/kont.txt vers ~/egzanp/kont.sov, puis retire à tout le monde le droit d'écrire dans la copie (mode 444).",
+        "kr": "Kopye ~/egzanp/kont.txt nan ~/egzanp/kont.sov, epi retire dwa ekri nan kopi a pou tout moun (mòd 444)."
+      },
+      "hints": [
+        { "fr": "`cp` pour copier, puis `chmod 444` (ou `chmod a-w`).", "kr": "`cp` pou kopye, epi `chmod 444` (oswa `chmod a-w`)." }
+      ],
+      "setup": [],
+      "check": {
+        "type": "all",
+        "of": [
+          { "type": "contains", "path": "~/egzanp/kont.sov", "re": "^karl:/bin/bash$", "flags": "m" },
+          { "type": "mode", "path": "~/egzanp/kont.sov", "mode": "444" }
+        ]
+      },
+      "clean": ["~/egzanp/kont.sov"]
+    }
+  ]
+}
