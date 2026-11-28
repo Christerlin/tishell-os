@@ -398,7 +398,7 @@
     const put = (path, text) => { const n = fs.get(path); if (n && n.t === 'f') { n.s = text; n.mt = Date.now(); } };
     put('/etc/passwd', names.map((n) => `${n}:x:${users[n].uid}:${users[n].gid}:${users[n].gecos || n}:${users[n].home}:${users[n].shell}`).join('\n') + '\n');
     put('/etc/group', groups.map((g) => `${g}:x:${gids[g]}:${members(g).join(',')}`).join('\n') + '\n');
-    put('/etc/shadow', names.map((n) => `${n}:${n === 'root' ? '*' : users[n].pw || n === 'etidyan' ? '$6$tishell$' + U.hex(U.rng(hash(n)), 22) : '!'}:19000:0:99999:7:::`).join('\n') + '\n');
+    put('/etc/shadow', names.map((n) => `${n}:${n === 'root' ? '*' : users[n].pw || n === 'etidyan' ? '$6$tishell$' + U.hex(U.rng(hash(n)), 22) : '!'}:${K.shadowAge ? K.shadowAge(users[n]) : '19000:0:99999:7:::'}`).join('\n') + '\n');
     put('/etc/gshadow', groups.map((g) => `${g}:!::${members(g).join(',')}`).join('\n') + '\n');
     sh.accounts = { users: JSON.parse(JSON.stringify(users)), gids: JSON.parse(JSON.stringify(gids)) };
   }

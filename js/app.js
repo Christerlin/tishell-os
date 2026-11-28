@@ -244,6 +244,9 @@
   }
   function clearScreen() { out.textContent = ''; }
 
+  // `read` dans un script : la question s'ouvre dans la boîte de dialogue du navigateur (fonctionne partout, hors ligne)
+  K.ask = (msg) => { try { return G.prompt(msg || 'read :'); } catch (e) { return null; } };
+
   function promptAnsi() {
     const p = sh.prompt();
     if (p.cont) return '> ';

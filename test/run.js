@@ -6,7 +6,7 @@ const path = require('path');
 const vm = require('vm');
 
 const root = path.join(__dirname, '..');
-const SCRIPTS = ['js/util', 'js/commands', 'js/textutils', 'js/sysadmin', 'js/vfs', 'js/shell', 'js/flow', 'js/i18n', 'js/challenges', 'challenges/baz', 'challenges/reseau', 'challenges/admin', 'js/online'];
+const SCRIPTS = ['js/util', 'js/commands', 'js/textutils', 'js/sysadmin', 'js/vfs', 'js/shell', 'js/flow', 'js/secu', 'js/i18n', 'js/challenges', 'challenges/baz', 'challenges/reseau', 'challenges/admin', 'js/online'];
 
 function boot(lang, opts) {
   const ctx = vm.createContext({ console, TextEncoder, TextDecoder, btoa, atob });
@@ -588,6 +588,89 @@ for (const lang of ['fr', 'kr']) {
   s.sh.fs.writeFile('/home/etidyan/u.sh', 'n=0\nwhile read ligne; do\n  n=$((n+1))\ndone < /etc/passwd\necho "$n comptes"\n[ $n -gt 2 ] || exit 1\ncase $1 in\n  -v) echo verbeux ;;\n  *) echo normal ;;\nesac\n', 'etidyan');
   s.eq('bash u.sh -v', /^\d+ comptes\nverbeux\n$/, 0);
   s.eq('man if | head -1', /^IF\(1\)/);
+}
+
+/* ---------------- Droits avancés : SUID/SGID, ACL, sudoers, chage ---------------- */
+{
+  const s = session();
+  s.eq('ls -l /usr/bin/passwd | cut -c1-10', '-rwsr-xr-x\n');
+  s.eq('find /usr/bin -perm -4000 | wc -l', '9\n');
+  s.eq('touch a; chmod u+s,g+s a; ls -l a | cut -c1-10', '-rwSr-Sr--\n');
+  s.eq('chmod 4755 a; ls -l a | cut -c1-10; chmod u-s a; ls -l a | cut -c1-10', '-rwsr-xr-x\n-rwxr-xr-x\n');
+  // SGID sur un dossier : le groupe est hérité
+  s.run('sudo mkdir /srv/projet; sudo chgrp sudo /srv/projet; sudo chmod 2775 /srv/projet');
+  s.eq('touch /srv/projet/f; mkdir /srv/projet/d; ls -l /srv/projet | cut -d" " -f1,3,4', 'total\ndrwxr-sr-x etidyan sudo\n-rw-r--r-- etidyan sudo\n');
+  // ACL
+  s.run('echo secret > r.txt; chmod 600 r.txt');
+  s.eq('setfacl -m u:bandi:r r.txt; ls -l r.txt | cut -c1-11', '-rw-------+\n');
+  s.eq('getfacl r.txt', '# file: r.txt\n# owner: etidyan\n# group: etidyan\nuser::rw-\nuser:bandi:r--\ngroup::---\nmask::r--\nother::---\n\n', 0);
+  s.run('sudo su - bandi');
+  s.eq('cat /home/etidyan/r.txt', 'secret\n', 0);
+  s.eq('echo x >> /home/etidyan/r.txt', 'bash: /home/etidyan/r.txt: Permission denied\n', 1);
+  s.run('exit');
+  s.eq('setfacl -m g:sudo:rw,m::r r.txt; getfacl r.txt | grep sudo', 'group:sudo:rw-\t#effective:r--\n');
+  s.eq('setfacl -x u:bandi r.txt; getfacl r.txt | grep -c bandi', '0\n');
+  s.eq('setfacl -b r.txt; ls -l r.txt | cut -c1-11', '-rw------- \n');
+  s.eq('setfacl -m u:personne:r r.txt', 'setfacl: Option -m: Invalid argument near character 3\n', 2);
+  s.eq('setfacl -m u:bandi:r /etc/hostname', 'setfacl: /etc/hostname: Operation not permitted\n', 1);
+  s.eq('getfacl /etc/hostname | head -2', "getfacl: Removing leading '/' from absolute path names\n# file: etc/hostname\n# owner: root\n");
+  // sudoers
+  s.eq('sudo -l | tail -1', '    (ALL : ALL) ALL\n');
+  s.eq('sudo visudo -c', '/etc/sudoers: parsed OK\n', 0);
+  s.eq('visudo', 'visudo: /etc/sudoers: Permission denied\n', 1);
+  ok(s.run('sudo visudo').actions.some((a) => a.type === 'edit' && a.path === '/etc/sudoers' && a.user === 'root'), 'visudo ouvre /etc/sudoers en root');
+  s.run('sudo useradd -m ana; echo "ana ALL=(ALL) NOPASSWD: /usr/bin/systemctl" | sudo tee /etc/sudoers.d/ana > /dev/null');
+  s.run('sudo su - ana');
+  s.eq('sudo -l | tail -1', '    (ALL) NOPASSWD: /usr/bin/systemctl\n');
+  s.eq('sudo systemctl stop cups; systemctl is-active cups', 'inactive\n');
+  s.eq('sudo cat /etc/shadow', "Sorry, user ana is not allowed to execute '/usr/bin/cat /etc/shadow' as root on tishell.\n", 1);
+  s.eq('sudo -i', "Sorry, user ana is not allowed to execute '/usr/bin/bash' as root on tishell.\n", 1);
+  s.run('exit'); s.run('sudo su - bandi');
+  s.eq('sudo ls', 'bandi is not in the sudoers file.  This incident will be reported.\n', 1);
+  s.run('exit');
+  s.eq('whoami', 'etidyan\n');
+  // chage
+  s.eq('sudo chage -l bandi | grep Maximum', 'Maximum number of days between password change\t\t: 99999\n');
+  s.eq('sudo chage -M 90 -W 14 -E 2027-06-30 bandi; sudo grep bandi /etc/shadow', 'bandi:!:19000:0:90:14::20999:\n');
+  s.eq('sudo chage -l bandi | grep "Account expires"', 'Account expires\t\t\t\t\t\t: Jun 30, 2027\n');
+  s.eq('chage -l bandi', 'chage: Permission denied.\n', 1);
+  s.eq('chage -M 30 etidyan', 'chage: Permission denied.\n', 1);
+  s.eq('sudo chage -l zzz', "chage: user 'zzz' does not exist in /etc/passwd\n", 1);
+}
+
+/* ---------------- Journaux : journalctl, /var/log, who, last, logrotate ---------------- */
+{
+  const s = session();
+  s.eq('cat /var/log/auth.log', 'cat: /var/log/auth.log: Permission denied\n', 1);
+  s.eq('sudo grep -c "Failed password" /var/log/auth.log', '5\n');   // 4 tentatives + la ligne de sudo qui contient la commande, comme en vrai
+  s.eq('sudo cat /var/log/auth.log | grep -c "sshd.*Failed password"', '4\n');
+  s.eq('journalctl -k | wc -l', '6\n');
+  s.eq('journalctl -u ssh | head -1', /sshd\[398\]: Server listening on 0\.0\.0\.0 port 22\.\n$/);
+  s.eq('journalctl -u zzz', '-- No entries --\n', 0);
+  s.eq('sudo systemctl stop nginx; journalctl -u nginx -n 1', /systemd\[1\]: Stopped nginx\.service\.\n$/);
+  s.eq('sudo systemctl start nginx; journalctl -n 1 -r', /COMMAND=\/usr\/bin\/systemctl start nginx\n$|Started nginx\.service\.\n$/);
+  s.eq('journalctl -p err | grep -c "NOT in sudoers"', '1\n');
+  s.eq('logger -t test bonjour; journalctl -n 1', /test: bonjour\n$/);
+  s.eq('sudo tail -1 /var/log/auth.log', /sudo:\s+etidyan : TTY=pts\/0 ; PWD=\/home\/etidyan ; USER=root ; COMMAND=\/usr\/bin\/tail -1 \/var\/log\/auth\.log\n$/);
+  s.eq('who | cut -d" " -f1', 'etidyan\nbandi\n');
+  s.eq('who -q', 'etidyan bandi\n# users=2\n');
+  s.eq('users', 'bandi etidyan\n');
+  s.eq('w | sed -n 2p', 'USER     TTY      FROM             LOGIN@   IDLE   JCPU   PCPU WHAT\n');
+  s.eq('last -n 2 | wc -l', '4\n');
+  s.eq('last bandi | grep -c bandi', '2\n');
+  s.eq('lastb', 'lastb: cannot open /var/log/btmp: Permission denied\n', 1);
+  s.eq('sudo lastb | head -1', /^etidyan  ssh:notty    203\.0\.113\.77/);
+  s.eq('lastlog -u bandi | tail -1', /^bandi            pts\/1    192\.168\.1\.37/);
+  s.eq('lastlog -u root | tail -1', /\*\*Never logged in\*\*\n$/);
+  s.eq('logrotate -f /etc/logrotate.conf', 'error: error creating output file /var/lib/logrotate/status.tmp: Permission denied\n', 1);
+  s.eq('sudo logrotate -f /etc/logrotate.conf; ls /var/log', 'auth.log    dpkg.log    nginx       syslog.1\nauth.log.1  kern.log    syslog\n');
+  s.eq('sudo wc -c /var/log/syslog | cut -d" " -f1; sudo logrotate -f /etc/logrotate.conf; ls /var/log | grep -c syslog', '0\n3\n');
+  s.eq('logrotate -d /etc/logrotate.conf 2>&1 | head -1', 'rotating pattern: /var/log/syslog  weekly (4 rotations)\n');
+  // Une ancienne sauvegarde reçoit les fichiers manquants, sans rien écraser
+  const fs = s.sh.fs;
+  delete fs.get('/etc').c.sudoers; fs.get('/etc').c['login.defs'].s = 'perso\n';
+  const again = new s.K.Shell(fs, s.sh.serialize());
+  ok(fs.get('/etc/sudoers') && fs.get('/etc/login.defs').s === 'perso\n' && again.user === 'etidyan', 'sysInit: complète sans écraser');
 }
 
 console.log(`${fail ? '✘' : '✔'} ${pass} tès pase, ${fail} echwe`);

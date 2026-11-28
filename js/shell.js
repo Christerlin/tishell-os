@@ -162,6 +162,7 @@
       this.term = []; this.actions = [];
       this.funcs = {}; this.inbuf = []; this.pos = ['bash']; this.budget = 20000;   // scripts : fonctions, entrée de `read`, $1 $2…
       this.fnDepth = 0; this.scriptDepth = 0; this.pending = null;
+      if (K.sysInit) K.sysInit(this);                 // fichiers d'administration manquants (anciennes sauvegardes)
     }
     serialize() {
       return { user: this.user, userStack: this.userStack, cwd: this.cwd, oldpwd: this.oldpwd, env: this.env, vars: this.vars,
@@ -436,9 +437,12 @@
       if (name === 'sudo') {
         const rest = argv.slice(1);
         if (!rest.length) { o.push([2, 'usage: sudo command\n']); return 1; }
-        if (!K.USERS[this.user].groups.includes('sudo') && this.user !== 'root') {
-          o.push([2, `${this.user} is not in the sudoers file.  This incident will be reported.\n`]); return 1;
-        }
+        if (rest[0] === '-l' && K.sudoList) return K.sudoList(this, o);
+        if (rest[0] === '-k' || rest[0] === '-v') return 0;
+        // Qui a le droit : /etc/sudoers (secu.js), sinon le groupe sudo
+        const deny = this.user === 'root' ? null : K.sudoCheck ? K.sudoCheck(this, rest)
+          : K.USERS[this.user].groups.includes('sudo') ? null : `${this.user} is not in the sudoers file.  This incident will be reported.`;
+        if (deny) { o.push([2, deny + '\n']); return 1; }
         // `sudo -i`, `sudo -s`, `sudo su`, `sudo su -` : shell root. (`sudo su - ana` passe par la commande su.)
         if (rest[0] === '-i' || rest[0] === '-s' || (rest[0] === 'su' && rest.slice(1).every((x) => x[0] === '-'))) {
           this.userStack.push({ user: this.user, cwd: this.cwd, home: this.env.HOME });

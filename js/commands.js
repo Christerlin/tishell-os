@@ -148,8 +148,10 @@
   function modeStr(n) {
     let s = n.t === 'd' ? 'd' : n.t === 'l' ? 'l' : '-';
     for (let i = 0; i < 9; i++) s += (n.m >> (8 - i)) & 1 ? 'rwx'[i % 3] : '-';
+    if (n.m & 0o4000) s = s.slice(0, 3) + (n.m & 0o100 ? 's' : 'S') + s.slice(4);
+    if (n.m & 0o2000) s = s.slice(0, 6) + (n.m & 0o010 ? 's' : 'S') + s.slice(7);
     if (n.m & 0o1000) s = s.slice(0, 9) + (n.m & 1 ? 't' : 'T');
-    return s;
+    return s + (n.acl ? '+' : '');
   }
   function human(n) {
     if (n < 1024) return String(n);
@@ -1107,7 +1109,7 @@
       if (r[3].includes('x') || (r[3].includes('X') && (node.t === 'd' || m & 0o111))) bits |= 1;
       let mask = 0, val = 0;
       for (const w of who) { const sh = { u: 6, g: 3, o: 0 }[w]; mask |= 7 << sh; val |= bits << sh; }
-      const sticky = r[3].includes('t') ? 0o1000 : 0;
+      const sticky = (r[3].includes('t') ? 0o1000 : 0) | (r[3].includes('s') ? (who.includes('u') ? 0o4000 : 0) | (who.includes('g') ? 0o2000 : 0) : 0);
       if (r[2] === '+') m |= val | sticky;
       else if (r[2] === '-') m &= ~(val | sticky);
       else m = (m & ~mask) | val | sticky;

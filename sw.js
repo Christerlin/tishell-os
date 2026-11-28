@@ -13,6 +13,7 @@ const ASSETS = [
   'js/vfs.js',
   'js/shell.js',
   'js/flow.js',
+  'js/secu.js',
   'js/i18n.js',
   'js/challenges.js',
   'challenges/baz.js',
