@@ -143,6 +143,7 @@
       K.resetAccounts(st.accounts);
       this.accounts = st.accounts || null;               // comptes créés par useradd (null = comptes par défaut)
       this.services = st.services || { ssh: true, nginx: true, cron: true, cups: true };
+      this.sys = st.sys || {};                            // disques, réseau, pare-feu, tâches at (disk.js, config.js)
       this.umask = st.umask === undefined ? 0o022 : st.umask;
       fs.umask = this.umask;
       this.jobs = []; this.procs = null; this.pidSeq = 1400; // tâches de fond et processus : durée de la session seulement
@@ -167,7 +168,7 @@
     serialize() {
       return { user: this.user, userStack: this.userStack, cwd: this.cwd, oldpwd: this.oldpwd, env: this.env, vars: this.vars,
         history: this.history.slice(-300), aliases: this.aliases, pkgs: this.pkgs,
-        accounts: this.accounts, services: this.services, umask: this.umask };
+        accounts: this.accounts, services: this.services, umask: this.umask, sys: this.sys };
     }
     abs(p) { return this.fs.norm(p, this.cwd, this.env.HOME); }
     prettyCwd() {
@@ -176,7 +177,7 @@
       if (this.cwd.startsWith(h + '/')) return '~' + this.cwd.slice(h.length);
       return this.cwd;
     }
-    prompt() { return { user: this.user, host: 'tishell', path: this.prettyCwd(), sym: this.user === 'root' ? '#' : '$', cont: this.pending !== null }; }
+    prompt() { return { user: this.user, host: this.host || 'tishell', path: this.prettyCwd(), sym: this.user === 'root' ? '#' : '$', cont: this.pending !== null }; }
     emit(s, err) { if (!s) return; this.term.push({ s, err: !!err }); if (!err) this.lastOut += s; }
 
     run(line, opts) {
@@ -199,6 +200,7 @@
       if (opts.multiline !== false && K.flow && K.flow.incomplete(line)) { this.pending = line; return this.result(); }
       this.lastLine = line;
       this.budget = 20000; this.inbuf = [];
+      if (K.tick) K.tick(this);                        // tâches `at` arrivées à échéance
       try { this.exec(line); } catch (e) { if (!e || !e.flowSig) throw e; if (typeof e.code === 'number') this.last = e.code; }
       return this.result();
     }
@@ -424,7 +426,7 @@
         let fd = fd0;
         if (fd === 2 && err2out) fd = 1; else if (fd === 1 && out2err) fd = 2;
         const target = fd === 1 ? outTo : errTo;
-        if (target) this.fs.writeFile(this.abs(target.path), s, this.user, true);
+        if (target) { const e = this.fs.writeFile(this.abs(target.path), s, this.user, true); if (e && !target.failed) { target.failed = true; this.emit(`bash: ${target.path}: ${(K.ERR && K.ERR[e]) || e}\n`, true); } }
         else if (fd === 1 && !isLast) pipeOut += s;
         else toTerm.push([fd, s]);
       }
