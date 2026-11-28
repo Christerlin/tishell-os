@@ -330,8 +330,8 @@
   function svcStatus(ctx, s) {
     const on = ctx.sh.services[s] !== false, d = SERVICES[s];
     const main = procs(ctx.sh).find((p) => p.svc === s);
-    ctx.out(`${on ? '●' : '○'} ${s}.service - ${d.desc}\n     Loaded: loaded (/lib/systemd/system/${s}.service; enabled; preset: enabled)\n` +
-      (on ? `     Active: active (running) since ${strftime('%a %F', new Date())} 08:00:01 ${strftime('%Z', new Date())}\n   Main PID: ${main ? main.pid : '?'} (${d.bin})\n      Tasks: ${d.procs.length} (limit: 2316)\n     Memory: ${(1.2 + (hash(s) % 60) / 10).toFixed(1)}M\n     CGroup: /system.slice/${s}.service\n`
+    ctx.out(`${on ? '●' : '○'} ${s}.service - ${d.desc}\n     Loaded: loaded (${K.unitPath ? K.unitPath(s) : `/lib/systemd/system/${s}.service`}; ${!K.unitEnabled || K.unitEnabled(ctx.sh, s) ? 'enabled' : 'disabled'}; preset: enabled)\n` +
+      (on && !d.procs.length ? `     Active: active (exited) since ${strftime('%a %F', new Date())} 08:00:01 ${strftime('%Z', new Date())}\n` : on ? `     Active: active (running) since ${strftime('%a %F', new Date())} 08:00:01 ${strftime('%Z', new Date())}\n   Main PID: ${main ? main.pid : '?'} (${d.bin})\n      Tasks: ${d.procs.length} (limit: 2316)\n     Memory: ${(1.2 + (hash(s) % 60) / 10).toFixed(1)}M\n     CGroup: /system.slice/${s}.service\n`
         : '     Active: inactive (dead)\n'));
     return on ? 0 : 3;
   }

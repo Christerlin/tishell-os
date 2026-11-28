@@ -2175,5 +2175,5 @@
 
   K.getopts = getopts;
   K.cmdutil = { getopts, optErr, readText, inputs, tr, dim, paint, modeStr, human, strftime, doc, ndoc, wrapHelp, E, pj, look, stdinHint, unlinkErr, breToJs, posixClasses, CATS, T, lsDate };
-  K.netutil = { NET, resolve, isIp, lanIp, rtts, ms, hash };
+  K.netutil = { NET, resolve, isIp, lanIp, rtts, ms, hash, LISTEN };
 })(globalThis);
