@@ -413,6 +413,20 @@
     else if (ctrl && (e.key === 'u' || e.key === 'U')) { e.preventDefault(); cmd.value = cmd.value.slice(cmd.selectionStart || 0); cmd.setSelectionRange(0, 0); }
   });
 
+  // Ctrl+Shift+C copie la sélection et Ctrl+Shift+V colle, comme dans un vrai terminal Linux (Ctrl+C reste l'interruption)
+  D.addEventListener('keydown', (e) => {
+    if (!e.ctrlKey || !e.shiftKey || e.altKey || e.metaKey || !isOpen('terminal') || !wins.terminal.classList.contains('active')) return;
+    const k = e.key.toLowerCase();
+    if (k === 'c') {
+      e.preventDefault();
+      const inInput = D.activeElement === cmd && cmd.selectionStart !== cmd.selectionEnd;
+      const text = inInput ? cmd.value.slice(cmd.selectionStart, cmd.selectionEnd) : String(G.getSelection ? G.getSelection() : '');
+      if (!text) return;
+      const old = () => { try { D.execCommand('copy'); } catch (err) { /* presse-papiers indisponible */ } };
+      try { if (G.navigator.clipboard && G.isSecureContext) G.navigator.clipboard.writeText(text).catch(old); else old(); } catch (err) { old(); }
+    } else if (k === 'v') cmd.focus({ preventScroll: true });   // le navigateur colle ensuite dans la ligne de commande
+  }, true);
+
   // Un clic dans le terminal donne le focus à la ligne de commande (sauf si on sélectionne du texte)
   term.addEventListener('click', () => { if (!String(G.getSelection ? G.getSelection() : '')) cmd.focus({ preventScroll: true }); });
   D.addEventListener('keydown', (e) => {
