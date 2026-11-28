@@ -36,7 +36,7 @@ vrè fichye w yo, e pa gen anyen pou «enstale». Tout sa w fè rete andedan paj
 - **Mesaj erè yo se vrè mesaj GNU/bash yo, an angle**, pou etidyan an rekonèt yo sou yon vrè Linux.
 - **Yon sistèm fichye ak pèmisyon Unix**: pwopriyetè, gwoup, `rwx`, `root`, `Permission denied`.
 - **Aplikasyon Fichiers**, ki montre menm dosye ak tèminal la.
-- **31 misyon** sou 7 nivo (navigasyon, fichye, filtè ak pipe, pèmisyon, redireksyon ak rechèch, epi rezo), ak endis.
+- **56 misyon** sou 11 nivo: baz yo, rezo a, epi dwa, gwoup, itilizatè, pwosesis ak zouti avanse. Yo tout gen endis.
   Chak misyon gen yon non kòd ak yon ikon.
   Misyon yo se yon aplikasyon apa: yo pa kòmanse toutotan etidyan an pa mande sa.
 - **De lang**: fransè ak kreyòl ayisyen (bouton `KR` / `FR` nan panèl la).
@@ -122,6 +122,7 @@ js/i18n.js            tèks fr / kr, bandwòl ASCII
 js/challenges.js      motè misyon yo + kòmand jwèt
 challenges/baz.js     20 misyon baz yo
 challenges/reseau.js  11 misyon rezo yo
+challenges/admin.js   25 misyon sou dwa, gwoup, itilizatè, pwosesis, zouti
 js/online.js          sovgad, pakè JSON, senkronizasyon
 js/app.js             biwo a (fenèt, tèminal, fichye, misyon, editè)
 sw.js                 service worker (mòd san entènèt)
@@ -130,7 +131,7 @@ test/run.js           tès yo
 ```
 
 ```bash
-node test/run.js      # tout tès yo (shell, rezo, 31 misyon yo nan 2 lang, pakè, PWA, build)
+node test/run.js      # tout tès yo (shell, rezo, 56 misyon yo nan 2 lang, pakè, PWA, build)
 node tools/repl.js    # tèminal la nan Node, san navigatè
 node tools/build.js   # dist/tishell.html, yon sèl fichye
 node tools/icons.js   # rejenere ikon yo
@@ -167,7 +168,7 @@ de ton appareil, ne touche pas à tes vrais fichiers, et il n'y a rien à « ins
 - **Les messages d'erreur sont ceux de GNU/bash, en anglais**, pour que l'étudiant les reconnaisse sur un vrai Linux.
 - **Un système de fichiers avec les permissions Unix** : propriétaire, groupe, `rwx`, `root`, `Permission denied`.
 - **L'application Fichiers**, qui montre les mêmes dossiers que le terminal.
-- **31 missions** sur 7 niveaux (les bases, puis le réseau), avec des indices, un nom de code et une icône chacune. Les missions sont une application à part : rien ne démarre tant que
+- **56 missions** sur 11 niveaux (les bases, le réseau, puis les droits, les groupes, les utilisateurs, les processus et les outils avancés), avec des indices, un nom de code et une icône chacune. Les missions sont une application à part : rien ne démarre tant que
   l'étudiant ne le demande pas.
 - **Deux langues** : français et créole haïtien (bouton `KR` / `FR`).
 - **La progression est enregistrée** dans le navigateur.

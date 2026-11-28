@@ -99,6 +99,7 @@
       if (!/^(~|\/)/.test(v) || /[\x00-\x1f]/.test(v)) bad(`${what}: chemin absolu ou commençant par ~ attendu`);
       return v;
     };
+    const name = (v, what) => { if (typeof v !== 'string' || !/^[a-z_][a-z0-9_-]{0,31}$/.test(v)) bad(`${what}: nom d'utilisateur ou de groupe invalide`); return v; };
     const regex = (c, what) => {
       str(c.re, LIMIT.re, what + '.re');
       const flags = c.flags === undefined ? '' : c.flags;
@@ -118,7 +119,26 @@
           if (c.kind !== undefined) { if (!/^(file|dir|f|d)$/.test(c.kind)) bad(`${what}.kind invalide`); o.kind = c.kind; }
           return o;
         }
-        case 'contains': return Object.assign({ type: 'contains', path: path(c.path, what + '.path') }, regex(c, what));
+        case 'contains': case 'lacks': return Object.assign({ type: c.type, path: path(c.path, what + '.path') }, regex(c, what));
+        case 'owner': {
+          const o = { type: 'owner', path: path(c.path, what + '.path') };
+          if (c.user !== undefined) o.user = name(c.user, what + '.user');
+          if (c.group !== undefined) o.group = name(c.group, what + '.group');
+          if (o.user === undefined && o.group === undefined) bad(`${what}: user ou group attendu`);
+          return o;
+        }
+        case 'user': {
+          const o = { type: 'user', name: name(c.name, what + '.name') };
+          if (c.exists === false) o.exists = false;
+          if (c.groups !== undefined) { if (!Array.isArray(c.groups) || c.groups.length > 10) bad(`${what}.groups: 10 groupes au plus`); o.groups = c.groups.map((g, i) => name(g, `${what}.groups[${i}]`)); }
+          return o;
+        }
+        case 'group': return Object.assign({ type: 'group', name: name(c.name, what + '.name') }, c.exists === false ? { exists: false } : {});
+        case 'service': {
+          if (!['ssh', 'nginx', 'cron', 'cups'].includes(c.name)) bad(`${what}.name: service inconnu`);
+          return { type: 'service', name: c.name, active: c.active !== false };
+        }
+        case 'link': return { type: 'link', path: path(c.path, what + '.path'), target: path(c.target, what + '.target') };
         case 'mode': {
           const o = { type: 'mode', path: path(c.path, what + '.path') };
           if (c.mode !== undefined) { if (!/^[0-7]{3,4}$/.test(String(c.mode))) bad(`${what}.mode invalide`); o.mode = String(c.mode); }
@@ -144,7 +164,13 @@
         });
         return { env };
       }
+      if (e.group !== undefined) {
+        const members = e.members === undefined ? [] : e.members;
+        if (!Array.isArray(members) || members.length > 10 || members.some((u) => !Object.prototype.hasOwnProperty.call(K.USERS, u))) bad(`${what}.members: utilisateurs inconnus`);
+        return { group: name(e.group, what + '.group'), members: members.slice() };
+      }
       const o = { path: path(e.path, what + '.path') };
+      if (e.grp !== undefined) o.grp = name(e.grp, what + '.grp');
       if (e.owner !== undefined) { if (!Object.prototype.hasOwnProperty.call(K.USERS, e.owner)) bad(`${what}.owner: utilisateur inconnu`); o.owner = e.owner; }
       if (e.mode !== undefined) { if (!/^[0-7]{3,4}$/.test(String(e.mode))) bad(`${what}.mode invalide`); o.mode = String(e.mode); }
       if (e.dir === true) { o.dir = true; return o; }

@@ -10,7 +10,7 @@
 
   K.VERSION = '0.1.0';
   K.packs = K.packs || []; // pak entegre yo (challenges/*.js) anrejistre tèt yo isit la
-  K.CHECK_TYPES = ['flag', 'cmd', 'output', 'cwd', 'exists', 'missing', 'contains', 'mode', 'all'];
+  K.CHECK_TYPES = ['flag', 'cmd', 'output', 'cwd', 'exists', 'missing', 'contains', 'lacks', 'mode', 'owner', 'user', 'group', 'service', 'link', 'all'];
 
   // Icônes de mission : tracés SVG (viewBox 24, trait seul). Un paquet choisit par nom : `"icon": "search"`.
   K.MISSION_ICONS = {
@@ -44,6 +44,22 @@
     download: ['M12 4v11', 'M7.5 11l4.5 4.5 4.5-4.5', 'M5 20h14'],
     tag: ['M4 4h8l8 8-8 8-8-8z', 'M8.5 8.5h.01'],
     radar: ['M12 3a9 9 0 1 0 9 9', 'M12 7.5a4.5 4.5 0 1 0 4.5 4.5', 'M12 12l7-7', 'M12 12h.01'],
+    key: ['M15.5 8a3.5 3.5 0 1 0 0 7a3.5 3.5 0 0 0 0-7z', 'M12 11.5H3', 'M5 11.5V14', 'M8 11.5v2'],
+    shield: ['M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z', 'M9 12l2 2 4-4'],
+    mask: ['M4 6h16v6a8 8 0 0 1-16 0z', 'M8 10.5h2.5', 'M13.5 10.5H16'],
+    tack: ['M9 3h6l-1 6 3 3H7l3-3z', 'M12 12v9'],
+    userplus: ['M9 11a3 3 0 1 0 0-6a3 3 0 0 0 0 6z', 'M3 20a6 6 0 0 1 12 0', 'M18 8v6', 'M15 11h6'],
+    userminus: ['M9 11a3 3 0 1 0 0-6a3 3 0 0 0 0 6z', 'M3 20a6 6 0 0 1 12 0', 'M15 11h6'],
+    idcard: ['M3 6h18v12H3z', 'M8 11a1.5 1.5 0 1 0 0-3a1.5 1.5 0 0 0 0 3z', 'M5.5 15a2.5 2.5 0 0 1 5 0', 'M14 10h4', 'M14 14h4'],
+    eye: ['M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z', 'M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5z'],
+    moon: ['M20 14.5A8 8 0 0 1 9.5 4a7 7 0 1 0 10.5 10.5z'],
+    power: ['M12 3v9', 'M6.5 6.5a8 8 0 1 0 11 0'],
+    clock: ['M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16z', 'M12 8v4.5l3 2'],
+    link: ['M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1', 'M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'],
+    swap: ['M4 8h13', 'M14 5l3 3-3 3', 'M20 16H7', 'M10 13l-3 3 3 3'],
+    columns: ['M4 5h16v14H4z', 'M9.5 5v14', 'M14.5 5v14'],
+    box: ['M4 8l8-4 8 4v8l-8 4-8-4z', 'M4 8l8 4 8-4', 'M12 12v8'],
+    prompt: ['M5 5h14v14H5z', 'M9 9.5l2.5 2.5L9 14.5', 'M13 15h3'],
     target: ['M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16z', 'M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z', 'M12 2v4', 'M12 18v4', 'M2 12h4', 'M18 12h4'],
   };
 
@@ -105,6 +121,12 @@
       if (restart) (it.m.clean || []).forEach((p) => fs.forceDel(P(p)));
       for (const e of it.m.setup || []) {
         if (e.env) { Object.keys(e.env).forEach((k) => { sh.env[k] = String(e.env[k]); }); continue; }
+        if (e.group) { // un groupe (et ses membres) dont la mission a besoin
+          if (!(e.group in K.GIDS)) K.GIDS[e.group] = Math.max(1499, ...Object.values(K.GIDS).filter((v) => v < 60000)) + 1;
+          (e.members || []).forEach((u) => { if (K.USERS[u] && !K.USERS[u].groups.includes(e.group)) K.USERS[u].groups.push(e.group); });
+          if (K.sysutil) K.sysutil.syncAccounts(sh);
+          continue;
+        }
         if (!e.path) continue;
         const p = P(e.path);
         const owner = K.USERS[e.owner] ? e.owner : 'etidyan';
@@ -114,7 +136,9 @@
           continue;
         }
         const text = typeof e.gen === 'function' && it.builtin ? e.gen() : L(e.content);
-        fs.forcePut(p, K.F(String(text), owner, octal(e.mode, 0o644)), parentOwner);
+        const file = K.F(String(text), owner, octal(e.mode, 0o644));
+        if (e.grp && e.grp in K.GIDS) file.g = e.grp;
+        fs.forcePut(p, file, parentOwner);
       }
       this.state.installed[it.key] = true;
     }
@@ -136,6 +160,15 @@
         case 'exists': { const n = node(); return !!n && (!c.kind || n.t === (/^d/.test(c.kind) ? 'd' : 'f')); }
         case 'missing': return !node();
         case 'contains': { const n = node(); return !!n && n.t === 'f' && rx(c).test(n.s.slice(0, 65536)); }
+        case 'lacks': { const n = node(); return !!n && n.t === 'f' && !rx(c).test(n.s.slice(0, 65536)); }
+        case 'owner': { const n = node(); return !!n && (c.user === undefined || n.o === c.user) && (c.group === undefined || n.g === c.group); }
+        case 'user': { const u = K.USERS[c.name]; return c.exists === false ? !u : !!u && (c.groups || []).every((g) => u.groups.includes(g)); }
+        case 'group': return (c.name in K.GIDS) === (c.exists !== false);
+        case 'service': return (sh.services[c.name] !== false) === (c.active !== false);
+        case 'link': {
+          const p = fs.norm(String(c.path || ''), '/', HOME), lk = fs.lookup(p, 'root', true), dest = fs.get(fs.norm(String(c.target || ''), '/', HOME));
+          return !!lk.n && lk.n.t === 'l' && !!dest && fs.get(p) === dest;
+        }
         case 'mode': {
           const n = node();
           if (!n) return false;

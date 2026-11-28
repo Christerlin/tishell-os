@@ -6,7 +6,7 @@ const path = require('path');
 const vm = require('vm');
 
 const root = path.join(__dirname, '..');
-const SCRIPTS = ['js/util', 'js/commands', 'js/textutils', 'js/sysadmin', 'js/vfs', 'js/shell', 'js/i18n', 'js/challenges', 'challenges/baz', 'challenges/reseau', 'js/online'];
+const SCRIPTS = ['js/util', 'js/commands', 'js/textutils', 'js/sysadmin', 'js/vfs', 'js/shell', 'js/i18n', 'js/challenges', 'challenges/baz', 'challenges/reseau', 'challenges/admin', 'js/online'];
 
 function boot(lang, opts) {
   const ctx = vm.createContext({ console, TextEncoder, TextDecoder, btoa, atob });
@@ -221,13 +221,13 @@ function session(lang, opts) {
   s.eq('sudo adduser pye 2>/dev/null | head -2; sudo adduser pye sudo; id pye | cut -d" " -f3', "Adding user `pye' ...\nAdding new group `pye' (1002) ...\nAdding user `pye' to group `sudo' ...\nDone.\ngroups=1002(pye),27(sudo)\n");
   // sed
   s.run('printf x; cp /etc/passwd pw; cp Documents/cours-linux.txt c.txt');
-  s.eq("sed 's/Linux/LINUX/' c.txt | head -1; sed -n '3p' pw | cut -d: -f1; sed '1,2d' pw | head -1 | cut -d: -f1; sed -n '/bash/p' pw | wc -l; sed '2,$d' pw | wc -l",
+  s.eq("sed 's/Linux/LINUX/' c.txt | head -1; sed -n '2p' pw | cut -d: -f1; sed '1d' pw | head -1 | cut -d: -f1; sed -n '/bash/p' pw | wc -l; sed '2,$d' pw | wc -l",
     "LINUX est un noyau (kernel) de système d'exploitation.\netidyan\netidyan\n4\n1\n");
   s.eq("echo 'a b a' | sed 's/a/X/'; echo 'a b a' | sed 's/a/X/g'; echo 'un deux' | sed -E 's/(un) (deux)/" + BS + "2 " + BS + "1/'; echo chat | sed 's/chat/[&]/'; echo /a/b | sed 's#/a#/z#'", 'X b a\nX b X\ndeux un\n[chat]\n/z/b\n');
   s.eq("sed -i 's/noyau/NOYAU/g' c.txt; grep -c NOYAU c.txt; sed -i 's/x/y/' /etc/hostname; sed 's/a/b' c.txt; sed -n 'p;p' c.txt | wc -l", "2\nsed: couldn't open temporary file /etc/hostname: Permission denied\nsed: -e expression #1, char 6: unterminated `s' command\n4\n");
   // awk
-  s.eq("awk -F: '{print " + D + "1, " + D + "3}' pw | head -1; awk -F: '" + D + "3 >= 1000 {print " + D + "1}' pw; awk -F: 'NR == 1 {print NF}' pw; awk -F: '/nologin/ {print " + D + "NF}' pw",
-    'root 0\netidyan\nbandi\npye\n7\n/usr/sbin/nologin\n');
+  s.eq("awk -F: '{print " + D + "1, " + D + "3}' pw | head -2; awk -F: '" + D + "3 >= 1000 {print " + D + "1}' pw; awk -F: 'NR == 1 {print NF}' pw; awk -F: '/nologin/ {print " + D + "NF}' pw",
+    'root 0\netidyan 1000\netidyan\nbandi\npye\n7\n/usr/sbin/nologin\n');
   s.eq("seq 1 5 | awk '{s += " + D + "1} END {print s, NR, s / NR}'; echo 'a b c' | awk '{print NF, " + D + "NF, length(" + D + "0), toupper(" + D + "2), substr(" + D + "0, 3, 3)}'; echo '7 3' | awk '{if (" + D + "1 > " + D + "2) print \"gwo\"; else print \"piti\"}'",
     '15 5 3\n3 c 5 B b c\ngwo\n');
   s.eq("awk 'BEGIN {printf \"%5.2f|%-4s|%03d" + BS + "n\", 3.14159, \"ab\", 7; x = 2 ^ 10; print x \" octets\"}'; echo 'a:b' | awk -F: -v OFS=- '{" + D + "1 = \"z\"; print}'; awk -F: '" + D + "1 ~ /^b/ || " + D + "3 == 0 {n++} END {print n}' pw",
@@ -289,6 +289,31 @@ const SOLVE = {
   'reseau:09': (s) => { s.run('cd ~/missions/reseau'); return s.run('wget -q -O page.html tishell.ht'); },
   'reseau:10': (s) => { ok(s.run('echo "192.168.1.10 bd" >> /etc/hosts').code === 1, 'reseau 10: /etc/hosts pwoteje san sudo'); const r = s.run('echo "192.168.1.10 bd" | sudo tee -a /etc/hosts'); ok(s.run('ping -c 1 bd').code === 0, 'reseau 10: ping bd mache'); return r; },
   'reseau:11': (s) => { s.run('sudo apt install nmap'); return 'echo TISHELL{' + s.run('nmap serveur.lan | grep mysql | cut -d/ -f1').out.trim() + '}'; },
+  'admin:01': (s) => 'echo TISHELL{' + s.run('stat ~/missions/droits/rapport.txt | grep Uid | cut -c11-13').out.trim() + '}',
+  'admin:02': (s) => s.run('chmod 750 ~/missions/droits/outil.sh'),
+  'admin:03': (s) => s.run('chmod g+r ~/missions/droits/notes.txt'),
+  'admin:04': (s) => s.run('chmod go-rwx ~/missions/droits/coffre'),
+  'admin:05': (s) => { ok(/equipe/.test(s.run('groups').out), 'admin 05: etidyan nan gwoup equipe'); ok(!s.run('chgrp equipe ~/missions/droits/projet.txt').ev, 'admin 05: chgrp sèl pa ase'); return s.run('chmod 660 ~/missions/droits/projet.txt'); },
+  'admin:06': (s) => { s.run('umask 077'); const r = s.run('touch ~/missions/droits/secret.txt'); s.run('umask 022'); return r; },
+  'admin:07': (s) => s.run('chmod 1777 ~/missions/droits/commun'),
+  'admin:08': (s) => { ok(s.run('chown etidyan ~/missions/droits/recu.txt').code === 1, 'admin 08: chown san sudo refize'); return s.run('sudo chown etidyan ~/missions/droits/recu.txt'); },
+  'admin:09': (s) => { const f = s.run('find /srv/depot -group equipe').out.trim().split('\n'); ok(f.length === 1, 'admin 09: yon sèl fichye pou gwoup equipe', f.join(' ')); return 'cat ' + f[0]; },
+  'admin:10': (s) => s.run('sudo useradd -m ana'),
+  'admin:11': (s) => s.run('sudo groupadd etudiants'),
+  'admin:12': (s) => s.run('sudo gpasswd -a ana etudiants'),
+  'admin:13': (s) => { s.run('sudo usermod -G sudo ana'); ok(!s.game.test(s.game.current().m.check), 'admin 13: -G san -a retire etudiants'); return s.run('sudo usermod -aG etudiants ana'); },
+  'admin:14': (s) => 'echo TISHELL{' + s.run('grep ^sudo /etc/group | cut -d: -f3').out.trim() + '}',
+  'admin:15': (s) => { s.run('sudo mkdir /srv/etudiants'); s.run('sudo chgrp etudiants /srv/etudiants'); return s.run('sudo chmod 770 /srv/etudiants'); },
+  'admin:16': (s) => s.run('sudo userdel -r ana'),
+  'admin:17': (s) => 'echo TISHELL{' + s.run("ps aux | grep 'worker' | awk '{print " + String.fromCharCode(36) + "1}'").out.trim().split('\n')[0] + '}',
+  'admin:18': (s) => { s.run('sleep 500 &'); ok(/sleep 500/.test(s.run('jobs').out), 'admin 18: travay la ap mache'); return s.run('kill %1'); },
+  'admin:19': (s) => { ok(s.run('systemctl stop cups').code === 1, 'admin 19: stop san sudo refize'); return s.run('sudo systemctl stop cups'); },
+  'admin:20': (s) => { s.run('echo "30 7 * * * date >> ~/reveil.txt" > /tmp/ct'); return s.run('crontab /tmp/ct'); },
+  'admin:21': (s) => { ok(!s.run('ln -s Documents ~/missions/outils/docs').ev, 'admin 21: yon lyen relatif ki kase pa valide'); s.run('rm ~/missions/outils/docs'); return s.run('ln -s ~/Documents ~/missions/outils/docs'); },
+  'admin:22': (s) => { ok(!s.run("sed -i 's/localhost/serveur.lan/' ~/missions/outils/config.ini").ev, 'admin 22: san g, yon localhost rete'); return s.run("sed -i 's/localhost/serveur.lan/g' ~/missions/outils/config.ini"); },
+  'admin:23': (s) => 'echo TISHELL{' + s.run("awk -F';' '{s += " + String.fromCharCode(36) + "2} END {print s}' ~/missions/outils/ventes.csv").out.trim() + '}',
+  'admin:24': (s) => { s.run('cd ~/missions/outils'); ok(!s.run('tar -cvf sauvegarde.tar.gz site').ev, 'admin 24: san z, achiv la pa konprese'); return s.run('tar -czvf sauvegarde.tar.gz site'); },
+  'admin:25': (s) => { ok(!s.run('echo "Je suis etidyan sur tishell" > ~/missions/outils/carte.txt').ev, 'admin 25: tape repons lan alamen pa valide'); return s.run('echo "Je suis ' + String.fromCharCode(36) + '(whoami) sur ' + String.fromCharCode(36) + '(hostname)" > ~/missions/outils/carte.txt'); },
   'baz:20': (s) => {
     const found = s.run('find /var/cache -user bandi -size 1033c').out.trim().split('\n');
     ok(found.length === 1, '20: find jwenn yon sèl fichye', found.join(' '));
@@ -298,10 +323,10 @@ const SOLVE = {
 
 for (const lang of ['fr', 'kr']) {
   const s = session(lang);
-  const TOTAL = 31;
-  ok(s.game.list.length === TOTAL && s.game.list[20].key === 'reseau:01', `[${lang}] 31 misyon chaje (20 baz + 11 rezo)`, String(s.game.list.length));
+  const TOTAL = 56;
+  ok(s.game.list.length === TOTAL && s.game.list[20].key === 'reseau:01' && s.game.list[31].key === 'admin:01', `[${lang}] 56 misyon chaje (20 baz + 11 rezo + 25 admin)`, String(s.game.list.length));
   ok(s.game.list.every((x) => x.m.code && s.K.MISSION_ICONS[x.m.icon]) && new Set(s.game.list.map((x) => x.m.code)).size === TOTAL
-    && new Set(s.game.list.map((x) => x.m.icon)).size === TOTAL, `[${lang}] chak misyon gen pwòp non kòd ak pwòp ikon li`);
+    && new Set(s.game.list.map((x) => x.pack.id + ':' + x.m.icon)).size === TOTAL, `[${lang}] chak misyon gen pwòp non kòd, ak yon ikon ki inik nan pak li`);
   ok(s.run('soumet TISHELL{fo}').code === 1, `[${lang}] yon fo drapo refize`);
   for (const it of s.game.list.slice()) {
     const id = it.m.id, tag = `[${lang}] misyon ${it.key}`;
@@ -341,7 +366,7 @@ for (const lang of ['fr', 'kr']) {
     ok(!r3.actions.length && !r4.actions.length && r4.out.length > 50, `[${lang}] misyon lis ak misyon | cat pa netwaye`);
   }
   ok(s.game.allDone(), `[${lang}] tout misyon rezoud`, `${s.game.doneCount()}/${TOTAL}`);
-  ok(/31 \/ 31/.test(s.run('pwogre').out) && /6 · /.test(s.run('pwogre').out) && /7 · /.test(s.run('pwogre').out), `[${lang}] pwogre montre 31 / 31 ak nivo 6 ak 7`);
+  ok(/56 \/ 56/.test(s.run('pwogre').out) && /7 · /.test(s.run('pwogre').out) && /11 · /.test(s.run('pwogre').out), `[${lang}] pwogre montre 56 / 56 ak nivo 7 ak 11`);
 
   // Leurres : aucun faux drapeau n'est accepté
   const s2 = session(lang);
@@ -441,6 +466,17 @@ for (const lang of ['fr', 'kr']) {
   rejects('pwopriyetè __proto__', (p) => { p.missions[0].setup[0].owner = 'constructor'; });
   rejects('chemen relatif', (p) => { p.missions[0].setup[0].path = 'kont.txt'; });
   rejects('setup san content (gen sèlman)', (p) => { delete p.missions[0].setup[0].content; p.missions[0].setup[0].gen = 'x'; });
+  rejects('check owner san user ni group', (p) => { p.missions[0].check = { type: 'owner', path: '~/x' }; });
+  rejects('check user ak yon non ki pa valid', (p) => { p.missions[0].check = { type: 'user', name: 'Ana Maria' }; });
+  rejects('check service enkoni', (p) => { p.missions[0].check = { type: 'service', name: 'mysql' }; });
+  rejects('gwoup ak yon manm enkoni', (p) => { p.missions[0].setup.push({ group: 'klas', members: ['hacker'] }); });
+  {
+    const p = raw();
+    p.missions[0].setup.push({ group: 'klas', members: ['etidyan'] }, { path: '~/egzanp/g.txt', content: 'x', grp: 'klas' });
+    p.missions[0].check = { type: 'all', of: [{ type: 'owner', path: '~/egzanp/g.txt', group: 'klas' }, { type: 'user', name: 'etidyan', groups: ['klas'] }, { type: 'group', name: 'klas' }, { type: 'service', name: 'nginx', active: true }, { type: 'link', path: '~/a', target: '~/b' }, { type: 'lacks', path: '~/egzanp/g.txt', re: 'zzz' }] };
+    let okv = null; try { okv = V(p); } catch (e) { okv = e.message; }
+    ok(typeof okv === 'object' && okv.missions[0].check.of.length === 6 && okv.missions[0].setup[1].group === 'klas', 'nouvo kalite check ak setup yo valide', String(okv));
+  }
   rejects('ikon enkoni', (p) => { p.missions[0].icon = 'dragon'; });
   rejects('non kòd ak miniskil', (p) => { p.missions[0].code = 'recensement'; });
   rejects('all twò fon', (p) => { let c = { type: 'cwd', path: '~' }; for (let i = 0; i < 5; i++) c = { type: 'all', of: [c] }; p.missions[0].check = c; });
@@ -459,15 +495,15 @@ for (const lang of ['fr', 'kr']) {
   if (clean) {
     s.game.addPack(clean, false);
     s.game.installAll();
-    ok(s.game.list.length === 33, 'pakè egzanp lan ajoute 2 misyon');
-    s.run('misyon 32');
+    ok(s.game.list.length === 58, 'pakè egzanp lan ajoute 2 misyon');
+    s.run('misyon 57');
     const n = s.run('grep -c bash ~/egzanp/kont.txt').out.trim();
-    ok(s.run(`soumet TISHELL{${n}}`).code === 0 && s.game.isSolved(s.game.list[31]), 'egzanp 1: grep -c + soumet');
+    ok(s.run(`soumet TISHELL{${n}}`).code === 0 && s.game.isSolved(s.game.list[56]), 'egzanp 1: grep -c + soumet');
     s.run('cp ~/egzanp/kont.txt ~/egzanp/kont.sov');
     const r = s.run('chmod 444 ~/egzanp/kont.sov');
-    ok(!!r.ev && r.ev.mission === s.game.list[32], 'egzanp 2: cp + chmod 444 rezoud otomatikman');
+    ok(!!r.ev && r.ev.mission === s.game.list[57], 'egzanp 2: cp + chmod 444 rezoud otomatikman');
     const pl = s.K.online.payload(s.game);
-    ok(pl.count === 2 && pl.total === 33 && pl.solved.includes('egzanp:kont'), 'payload senkronizasyon an');
+    ok(pl.count === 2 && pl.total === 58 && pl.solved.includes('egzanp:kont'), 'payload senkronizasyon an');
   }
 }
 

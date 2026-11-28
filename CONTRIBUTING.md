@@ -35,7 +35,8 @@ Pars de [packs/egzanp.json](packs/egzanp.json). Un paquet a cette forme :
 `code` est le nom de code affiché en majuscules (16 caractères au plus : majuscules sans accent, chiffres, espaces,
 tirets). `icon` est l'une des icônes fournies : `compass`, `flag`, `ghost`, `space`, `dash`, `search`, `folder`, `copy`,
 `trash`, `lines`, `basket`, `hash`, `code`, `list`, `dollar`, `lock`, `play`, `crown`, `redirect`, `target`, `pin`,
-`gateway`, `signal`, `book`, `users`, `plug`, `route`, `globe`, `download`, `tag`, `radar`.
+`gateway`, `signal`, `book`, `users`, `plug`, `route`, `globe`, `download`, `tag`, `radar`, `key`, `shield`, `mask`, `tack`,
+`userplus`, `userminus`, `idcard`, `eye`, `moon`, `power`, `clock`, `link`, `swap`, `columns`, `box`, `prompt`.
 Les deux sont facultatifs (sans `icon`, la mission reçoit le drapeau).
 
 Tout texte destiné à l'étudiant (`title`, `goal`, `hints`, `levels`, `content`) peut être une chaîne, ou un objet
@@ -50,6 +51,8 @@ Tout texte destiné à l'étudiant (`title`, `goal`, `hints`, `levels`, `content
 | `"mode": "600"` | Permissions en octal (défaut `644`, ou `755` pour un dossier). |
 | `"owner": "root"` | Propriétaire : `etidyan` (défaut), `root`, `bandi` ou `www-data`. |
 | `{ "env": { "NOM": "valeur" } }` | Définit une variable d'environnement. |
+| `{ "group": "equipe", "members": ["etidyan"] }` | Crée un groupe et y ajoute des utilisateurs existants. |
+| `"grp": "equipe"` | Sur un fichier : son groupe (créé plus haut dans le même `setup`). |
 
 Les chemins sont absolus ou commencent par `~` (le dossier personnel de `etidyan`). `clean` liste ce que
 `mission recommencer` efface avant de réinstaller.
@@ -65,7 +68,13 @@ Les chemins sont absolus ou commencent par `~` (le dossier personnel de `etidyan
 | `{ "type": "exists", "path": "…", "kind": "file" }` | le fichier (`file`) ou le dossier (`dir`) existe. |
 | `{ "type": "missing", "path": "…" }` | le chemin n'existe plus. |
 | `{ "type": "contains", "path": "…", "re": "…" }` | le contenu du fichier correspond. |
+| `{ "type": "lacks", "path": "…", "re": "…" }` | le fichier existe et ne contient PAS le motif. |
 | `{ "type": "mode", "path": "…", "mode": "444" }` | les permissions valent exactement `444` ; ou `"has": "u+x"`. |
+| `{ "type": "owner", "path": "…", "user": "…", "group": "…" }` | le propriétaire et/ou le groupe du fichier sont ceux indiqués. |
+| `{ "type": "user", "name": "ana", "groups": ["sudo"] }` | le compte existe et appartient à ces groupes ; `"exists": false` : il n'existe plus. |
+| `{ "type": "group", "name": "etudiants" }` | le groupe existe (`"exists": false` : il n'existe plus). |
+| `{ "type": "service", "name": "nginx", "active": false }` | le service (`ssh`, `nginx`, `cron`, `cups`) est arrêté, ou démarré avec `true`. |
+| `{ "type": "link", "path": "…", "target": "…" }` | `path` est un lien symbolique qui mène bien à `target`. |
 | `{ "type": "all", "of": [ … ] }` | toutes les vérifications de la liste sont vraies. |
 
 Les expressions régulières acceptent `"flags"` (`i`, `m`, `s`, `u`).

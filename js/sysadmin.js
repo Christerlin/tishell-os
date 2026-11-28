@@ -392,8 +392,8 @@
   // Réécrit /etc/passwd, /etc/group, /etc/shadow, /etc/gshadow et mémorise les comptes dans la session
   function syncAccounts(sh) {
     const fs = sh.fs, users = K.USERS, gids = K.GIDS;
-    const names = Object.keys(users).sort((a, b) => users[a].uid - users[b].uid);
-    const groups = Object.keys(gids).sort((a, b) => gids[a] - gids[b]);
+    // Ordre de création, comme dans un vrai /etc/passwd : les nouveaux comptes s'ajoutent à la fin
+    const names = Object.keys(users), groups = Object.keys(gids);
     const members = (g) => names.filter((u) => users[u].groups.includes(g) && users[u].groups[0] !== g);
     const put = (path, text) => { const n = fs.get(path); if (n && n.t === 'f') { n.s = text; n.mt = Date.now(); } };
     put('/etc/passwd', names.map((n) => `${n}:x:${users[n].uid}:${users[n].gid}:${users[n].gecos || n}:${users[n].home}:${users[n].shell}`).join('\n') + '\n');
