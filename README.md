@@ -19,11 +19,11 @@ oswa vye òdinatè, **san entènèt** e san enstale anyen.
 
 > 🇫🇷 [Version française plus bas](#français).
 
-![Biwo TiShell OS ak tèminal la ki louvri sou banyè a](screenshots/accueil.jpg)
+![Biwo TiShell OS: panèl anlè, dock anba, ak non an an ASCII kòm fon ekran](screenshots/bureau.jpg)
 
-| Tèminal / Terminal | Misyon / Missions |
-|---|---|
-| ![Kòmand ls, pwd, whoami ak mkdir nan tèminal la](screenshots/terminal.jpg) | ![Prezantasyon misyon 02 an ASCII](screenshots/mission.jpg) |
+| Akèy / Accueil | Tèminal / Terminal | Misyon / Missions |
+|---|---|---|
+| ![Tèminal la ki louvri sou banyè TiShell OS la](screenshots/accueil.jpg) | ![Kòmand ls, pwd, whoami ak mkdir nan tèminal la](screenshots/terminal.jpg) | ![Prezantasyon misyon 02 an ASCII](screenshots/mission.jpg) |
 
 Li fèt pou etidyan ki pa ka enstale Linux: pa gen ase memwa, vityalizasyon pa mache, oswa pa gen koneksyon.
 
