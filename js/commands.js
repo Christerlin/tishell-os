@@ -2109,10 +2109,10 @@
     'Montre tablo ARP a: ki adrès IP ki mache ak ki adrès MAC pou machin ki nan rezo lokal la.', ['arp -a']);
   ndoc('netstat', 'netstat [-tulnp] | netstat -r',
     "Affiche les ports en écoute sur la machine.\n-t TCP, -u UDP, -l en écoute, -n numérique\n-p  nom du programme (visible seulement avec sudo)\n-r  table de routage",
-    'Montre pò k ap koute sou machin nan.\n-t TCP, -u UDP, -l k ap koute, -n an chif\n-p  non pwogram nan (ou wè l sèlman ak sudo)\n-r  tablo wout yo',
+    'Montre port k ap koute sou machin nan.\n-t TCP, -u UDP, -l k ap koute, -n an chif\n-p  non pwogram nan (ou wè l sèlman ak sudo)\n-r  tablo wout yo',
     ['netstat -tuln', 'sudo netstat -tulnp']);
   ndoc('ss', 'ss [-tulnp]', "Affiche les ports en écoute (successeur de netstat).\n-t TCP, -u UDP, -l en écoute, -n numérique, -p programme (avec sudo)",
-    'Montre pò k ap koute (se li ki ranplase netstat).\n-t TCP, -u UDP, -l k ap koute, -n an chif, -p pwogram (ak sudo)', ['ss -tuln', 'sudo ss -tulnp']);
+    'Montre port k ap koute (se li ki ranplase netstat).\n-t TCP, -u UDP, -l k ap koute, -n an chif, -p pwogram (ak sudo)', ['ss -tuln', 'sudo ss -tulnp']);
   ndoc('traceroute', 'traceroute HÔTE', "Affiche le chemin suivi jusqu'à une machine : chaque ligne est un routeur traversé.\n« * * * » : ce routeur ne répond pas.",
     'Montre chemen pakè yo pran pou rive sou yon machin: chak liy se yon routè yo travèse.\n«* * *»: routè sa a pa reponn.', ['traceroute tishell.ht']);
   ndoc('nslookup', 'nslookup NOM', "Demande au serveur DNS l'adresse IP d'un nom de domaine (ou le nom d'une adresse).",
@@ -2127,10 +2127,10 @@
   ndoc('wget', 'wget [-O FICHIER] URL', "Télécharge un fichier et l'enregistre dans le dossier courant.\n-O FICHIER  nom du fichier (-O - : affiche à l'écran)\n-q  silencieux",
     'Telechaje yon fichye epi anrejistre l nan dosye kote w ye a.\n-O FICHYE  non fichye a (-O -: montre sou ekran an)\n-q  an silans', ['wget tishell.ht', 'wget -O ecole.html ecole.ht']);
   ndoc('ssh', 'ssh [UTILISATEUR@]HÔTE', "Ouvre un terminal sur une autre machine, à travers une connexion chiffrée (port 22).",
-    'Ouvri yon tèminal sou yon lòt machin, atravè yon koneksyon chifre (pò 22).', ['ssh etidyan@serveur.lan']);
+    'Ouvri yon tèminal sou yon lòt machin, atravè yon koneksyon chifre (port 22).', ['ssh etidyan@serveur.lan']);
   ndoc('nmap', 'nmap [-sn] HÔTE | 192.168.1.0/24',
     "Cherche les ports ouverts d'une machine, ou les machines présentes sur le réseau local.\n-sn  seulement vérifier quelles machines répondent\nSur un vrai réseau, ne scanne que des machines qui t'appartiennent ou pour lesquelles tu as une autorisation.",
-    'Chèche pò ki louvri sou yon machin, oswa machin ki nan rezo lokal la.\n-sn  sèlman verifye ki machin ki reponn\nSou yon vrè rezo, eskane sèlman machin ki pou ou oswa ke yo ba w otorizasyon pou yo.',
+    'Chèche port ki louvri sou yon machin, oswa machin ki nan rezo lokal la.\n-sn  sèlman verifye ki machin ki reponn\nSou yon vrè rezo, eskane sèlman machin ki pou ou oswa ke yo ba w otorizasyon pou yo.',
     ['sudo apt install nmap', 'nmap serveur.lan', 'nmap -sn 192.168.1.0/24']);
 
   /* `kòmand --help` montre paj man an (sof echo ak builtin yo, tankou nan bash) */

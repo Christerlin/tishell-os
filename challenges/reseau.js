@@ -29,7 +29,7 @@
     F(K.NET.ip));
 
   m('02', 1, 'PASSERELLE', 'gateway',
-    { fr: 'La porte de sortie', kr: 'Pòt pou soti a' },
+    { fr: 'La sortie du réseau', kr: 'Sòti rezo a' },
     { fr: 'Pour sortir du réseau local, les paquets passent par la passerelle. Quelle est son adresse IP ? Drapeau : TISHELL{adresse}.', kr: 'Pou soti nan rezo lokal la, pakè yo pase pa pasrèl la. Ki adrès IP li? Drapo: TISHELL{adrès}.' },
     [
       { fr: 'La table de routage contient une ligne `default via …` : c\'est la passerelle.', kr: 'Tablo wout yo gen yon liy `default via …`: se pasrèl la.' },
@@ -67,11 +67,11 @@
     ],
     F('serveur.lan'));
 
-  m('06', 1, 'PORTES', 'plug',
-    { fr: 'Qui écoute à la porte 80 ?', kr: 'Kiyès k ap koute nan pòt 80?' },
-    { fr: 'Sur ta machine, un programme attend des connexions sur le port TCP 80. Quel est son nom ? Drapeau : TISHELL{nom}.', kr: 'Sou machin ou an, gen yon pwogram k ap tann koneksyon sou pò TCP 80. Ki non li? Drapo: TISHELL{non}.' },
+  m('06', 1, 'PORT 80', 'plug',
+    { fr: 'Qui écoute sur le port 80 ?', kr: 'Kiyès k ap koute sou port 80?' },
+    { fr: 'Sur ta machine, un programme attend des connexions sur le port TCP 80. Quel est son nom ? Drapeau : TISHELL{nom}.', kr: 'Sou machin ou an, gen yon pwogram k ap tann koneksyon sou port TCP 80. Ki non li? Drapo: TISHELL{non}.' },
     [
-      { fr: '`ss -tln` liste les ports en écoute ; l\'option `-p` ajoute le programme… mais seul root a le droit de le voir.', kr: '`ss -tln` bay lis pò k ap koute; opsyon `-p` ajoute pwogram nan… men se root sèlman ki gen dwa wè l.' },
+      { fr: '`ss -tln` liste les ports en écoute ; l\'option `-p` ajoute le programme… mais seul root a le droit de le voir.', kr: '`ss -tln` bay lis port k ap koute; opsyon `-p` ajoute pwogram nan… men se root sèlman ki gen dwa wè l.' },
       { fr: '`sudo ss -tlnp` (ou `sudo netstat -tlnp`), ligne `0.0.0.0:80`.', kr: '`sudo ss -tlnp` (oswa `sudo netstat -tlnp`), liy `0.0.0.0:80`.' },
     ],
     F('nginx'));
@@ -116,9 +116,9 @@
 
   m('11', 2, 'INVENTAIRE', 'radar',
     { fr: 'Inventaire des services', kr: 'Envantè sèvis yo' },
-    { fr: 'La machine `serveur.lan` héberge une base de données MySQL. Sur quel port écoute-t-elle ? Il te faudra d\'abord installer l\'outil `nmap`. Drapeau : TISHELL{port}.', kr: 'Machin `serveur.lan` gen yon baz done MySQL sou li. Sou ki pò l ap koute? Fòk ou enstale zouti `nmap` la anvan. Drapo: TISHELL{pò}.' },
+    { fr: 'La machine `serveur.lan` héberge une base de données MySQL. Sur quel port écoute-t-elle ? Il te faudra d\'abord installer l\'outil `nmap`. Drapeau : TISHELL{port}.', kr: 'Machin `serveur.lan` gen yon baz done MySQL sou li. Sou ki port l ap koute? Fòk ou enstale zouti `nmap` la anvan. Drapo: TISHELL{port}.' },
     [
-      { fr: '`sudo apt install nmap`, puis `nmap HÔTE` liste les ports ouverts d\'une machine.', kr: '`sudo apt install nmap`, epi `nmap MACHIN` bay lis pò ki louvri sou yon machin.' },
+      { fr: '`sudo apt install nmap`, puis `nmap HÔTE` liste les ports ouverts d\'une machine.', kr: '`sudo apt install nmap`, epi `nmap MACHIN` bay lis port ki louvri sou yon machin.' },
       { fr: '`nmap serveur.lan`, ligne `mysql`. Sur un vrai réseau, on ne scanne que les machines qu\'on a le droit de tester.', kr: '`nmap serveur.lan`, liy `mysql`. Sou yon vrè rezo, ou eskane sèlman machin ou gen dwa teste.' },
     ],
     F('3306'));
