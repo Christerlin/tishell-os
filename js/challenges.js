@@ -10,7 +10,7 @@
 
   K.VERSION = '0.1.0';
   K.packs = K.packs || []; // pak entegre yo (challenges/*.js) anrejistre tèt yo isit la
-  K.CHECK_TYPES = ['flag', 'cmd', 'output', 'cwd', 'exists', 'missing', 'contains', 'lacks', 'mode', 'owner', 'user', 'group', 'service', 'link', 'all'];
+  K.CHECK_TYPES = ['flag', 'cmd', 'output', 'cwd', 'exists', 'missing', 'contains', 'lacks', 'mode', 'owner', 'user', 'group', 'service', 'link', 'acl', 'sudo', 'all'];
 
   // Icônes de mission : tracés SVG (viewBox 24, trait seul). Un paquet choisit par nom : `"icon": "search"`.
   K.MISSION_ICONS = {
@@ -165,6 +165,14 @@
         case 'user': { const u = K.USERS[c.name]; return c.exists === false ? !u : !!u && (c.groups || []).every((g) => u.groups.includes(g)); }
         case 'group': return (c.name in K.GIDS) === (c.exists !== false);
         case 'service': return (sh.services[c.name] !== false) === (c.active !== false);
+        case 'acl': { // droit accordé à un utilisateur ou à un groupe précis (setfacl)
+          const n = node(), a = n && n.acl;
+          if (!a) return false;
+          const v = c.user !== undefined ? a.u[c.user] : a.g[c.group];
+          const want = String(c.perm || '');
+          return v !== undefined && (v & (a.m === undefined ? 7 : a.m)) === ((want.includes('r') ? 4 : 0) | (want.includes('w') ? 2 : 0) | (want.includes('x') ? 1 : 0));
+        }
+        case 'sudo': return !!K.sudoCan && K.sudoCan(sh, String(c.user), [String(c.cmd)]).allowed === (c.allowed !== false);
         case 'link': {
           const p = fs.norm(String(c.path || ''), '/', HOME), lk = fs.lookup(p, 'root', true), dest = fs.get(fs.norm(String(c.target || ''), '/', HOME));
           return !!lk.n && lk.n.t === 'l' && !!dest && fs.get(p) === dest;

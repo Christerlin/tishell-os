@@ -225,17 +225,21 @@
     return parts.length === 1 || U.globToRe(parts.slice(1).join(' ')).test(argv.slice(1).join(' '));
   }
   /** → null si l'utilisateur peut lancer argv avec sudo, sinon le message d'erreur de sudo */
+  /** Lecture seule : `user` peut-il lancer argv avec sudo ? → { allowed, known } */
+  K.sudoCan = function (sh, user, argv) {
+    const parsed = sudoRules(sh), u = K.USERS[user];
+    if (!u) return { allowed: false, known: false };
+    if (!parsed) { const ok = u.groups.includes('sudo'); return { allowed: ok, known: ok }; }
+    const rs = mine(parsed.rules, user), probe = argv[0][0] === '-' ? ['bash'] : argv;
+    let allowed = false;
+    rs.forEach((r) => r.cmds.forEach((c) => { if (c[0] === '!') { if (cmdMatch(c.slice(1).trim(), probe)) allowed = false; } else if (cmdMatch(c, probe)) allowed = true; }));
+    return { allowed, known: rs.length > 0 };
+  };
+  /** → null si l'utilisateur peut lancer argv avec sudo, sinon le message d'erreur de sudo. Écrit dans auth.log. */
   K.sudoCheck = function (sh, argv) {
-    const user = sh.user, full = '/usr/bin/' + (argv[0][0] === '-' ? 'bash' : U.basename(argv[0])) + (argv[0][0] === '-' ? '' : argv.slice(1).map((a) => ' ' + a).join(''));
-    const parsed = sudoRules(sh);
-    let allowed, known;
-    if (!parsed) { known = allowed = K.USERS[user].groups.includes('sudo'); }
-    else {
-      const rs = mine(parsed.rules, user);
-      known = rs.length > 0; allowed = false;
-      const probe = argv[0][0] === '-' ? ['bash'] : argv;
-      rs.forEach((r) => r.cmds.forEach((c) => { if (c[0] === '!') { if (cmdMatch(c.slice(1).trim(), probe)) allowed = false; } else if (cmdMatch(c, probe)) allowed = true; }));
-    }
+    const user = sh.user, shell = argv[0][0] === '-';
+    const full = '/usr/bin/' + (shell ? 'bash' : U.basename(argv[0]) + argv.slice(1).map((a) => ' ' + a).join(''));
+    const { allowed, known } = K.sudoCan(sh, user, argv);
     const where = `TTY=pts/0 ; PWD=${sh.cwd} ; USER=root ; COMMAND=${full}`;
     if (allowed) { log(sh, 'auth.log', 'sudo', ` ${user.padStart(8)} : ${where}`); return null; }
     log(sh, 'auth.log', 'sudo', ` ${user.padStart(8)} : ${known ? 'command not allowed' : 'user NOT in sudoers'} ; ${where}`);
@@ -320,7 +324,7 @@
   const MON = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
   function journal(sh, files) {
     const rows = [];
-    files.forEach((f) => {
+    [].concat(...files.map((f) => [f + '.1', f])).forEach((f) => {
       const n = sh.fs.get('/var/log/' + f);
       if (!n || n.t !== 'f') return;
       n.s.split('\n').forEach((line, k) => {

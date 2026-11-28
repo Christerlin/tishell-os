@@ -1,7 +1,7 @@
 /* TiShell OS — service worker: tout fichye yo nan kach, pou paj la mache san entènèt.
  * Chanje VERSION chak fwa yon fichye chanje, pou navigatè yo pran nouvo vèsyon an. */
 'use strict';
-const VERSION = 'tishell-os-v11';
+const VERSION = 'tishell-os-v12';
 const ASSETS = [
   './',
   'index.html',
@@ -19,6 +19,7 @@ const ASSETS = [
   'challenges/baz.js',
   'challenges/reseau.js',
   'challenges/admin.js',
+  'challenges/avance.js',
   'js/online.js',
   'js/app.js',
   'manifest.webmanifest',

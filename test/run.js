@@ -6,7 +6,7 @@ const path = require('path');
 const vm = require('vm');
 
 const root = path.join(__dirname, '..');
-const SCRIPTS = ['js/util', 'js/commands', 'js/textutils', 'js/sysadmin', 'js/vfs', 'js/shell', 'js/flow', 'js/secu', 'js/i18n', 'js/challenges', 'challenges/baz', 'challenges/reseau', 'challenges/admin', 'js/online'];
+const SCRIPTS = ['js/util', 'js/commands', 'js/textutils', 'js/sysadmin', 'js/vfs', 'js/shell', 'js/flow', 'js/secu', 'js/i18n', 'js/challenges', 'challenges/baz', 'challenges/reseau', 'challenges/admin', 'challenges/avance', 'js/online'];
 
 function boot(lang, opts) {
   const ctx = vm.createContext({ console, TextEncoder, TextDecoder, btoa, atob });
@@ -258,6 +258,7 @@ function session(lang, opts) {
 
 /* ---------------- 2. 20 misyon yo, ak vrè kòmand ---------------- */
 const FLAG = /TISHELL\{[^}\s]+\}/;
+const DOL = String.fromCharCode(36);
 const SOLVE = {
   'baz:01': (s) => s.run('pwd'),
   'baz:02': (s) => { s.run('cd ~/missions/02'); s.run('ls'); return 'cat drapeau.txt'; },
@@ -314,6 +315,22 @@ const SOLVE = {
   'admin:23': (s) => 'echo TISHELL{' + s.run("awk -F';' '{s += " + String.fromCharCode(36) + "2} END {print s}' ~/missions/outils/ventes.csv").out.trim() + '}',
   'admin:24': (s) => { s.run('cd ~/missions/outils'); ok(!s.run('tar -cvf sauvegarde.tar.gz site').ev, 'admin 24: san z, achiv la pa konprese'); return s.run('tar -czvf sauvegarde.tar.gz site'); },
   'admin:25': (s) => { ok(!s.run('echo "Je suis etidyan sur tishell" > ~/missions/outils/carte.txt').ev, 'admin 25: tape repons lan alamen pa valide'); return s.run('echo "Je suis ' + String.fromCharCode(36) + '(whoami) sur ' + String.fromCharCode(36) + '(hostname)" > ~/missions/outils/carte.txt'); },
+  'avance:01': (s) => { s.sh.fs.writeFile('/home/etidyan/missions/scripts/salut.sh', '#!/bin/bash\necho "Bonjour le monde"\n', 'etidyan'); ok(!s.run('bash ~/missions/scripts/salut.sh').ev, 'avance 01: fòk li egzekitab'); s.run('chmod +x ~/missions/scripts/salut.sh'); return s.run('~/missions/scripts/salut.sh'); },
+  'avance:02': (s) => { s.sh.fs.writeFile('/home/etidyan/missions/scripts/bonjour.sh', '#!/bin/bash\necho "Bonjour ' + DOL + '1"\n', 'etidyan'); ok(!s.run('bash ~/missions/scripts/bonjour.sh Ana').ev, 'avance 02: fòk agiman an se Linux'); return s.run('bash ~/missions/scripts/bonjour.sh Linux'); },
+  'avance:03': (s) => { s.sh.fs.writeFile('/home/etidyan/missions/scripts/verif.sh', '#!/bin/bash\nif [ -e "' + DOL + '1" ]; then\n  echo existe\nelse\n  echo absent\nfi\n', 'etidyan'); ok(s.run('bash ~/missions/scripts/verif.sh /etc/passwd').out === 'existe\n', 'avance 03: branch «existe»'); return s.run('bash ~/missions/scripts/verif.sh /etc/fantome'); },
+  'avance:04': (s) => s.run('for i in {1..5}; do mkdir ~/missions/scripts/projets/p' + DOL + 'i; done'),
+  'avance:05': (s) => s.run('while read nom; do echo "serveur: ' + DOL + 'nom"; done < ~/missions/scripts/serveurs.txt > ~/missions/scripts/rapport.txt'),
+  'avance:06': (s) => { s.sh.fs.writeFile('/home/etidyan/missions/scripts/service.sh', '#!/bin/bash\ncase "' + DOL + '1" in\n  start) echo ON ;;\n  stop) echo OFF ;;\n  *) echo usage ;;\nesac\n', 'etidyan'); ok(s.run('bash ~/missions/scripts/service.sh start').out === 'ON\n' && s.run('bash ~/missions/scripts/service.sh x').out === 'usage\n', 'avance 06: lòt branch yo'); return s.run('bash ~/missions/scripts/service.sh stop'); },
+  'avance:07': (s) => { ok(!s.run('setfacl -m u:bandi:rw ~/missions/acces/dossier.txt').ev, 'avance 07: rw twòp'); return s.run('setfacl -m u:bandi:r ~/missions/acces/dossier.txt'); },
+  'avance:08': (s) => s.run('setfacl -m g:equipe:rw ~/missions/acces/planning.txt'),
+  'avance:09': (s) => { s.run('chgrp equipe ~/missions/acces/partage'); const r = s.run('chmod 2770 ~/missions/acces/partage'); s.run('touch ~/missions/acces/partage/x'); ok(/ equipe /.test(s.run('ls -l ~/missions/acces/partage').out), 'avance 09: nouvo fichye a eritye gwoup la'); return r; },
+  'avance:10': (s) => { const f = s.run('find /opt/outils -perm -4000').out.trim().split('\n'); ok(f.length === 1, 'avance 10: yon sèl fichye SUID', f.join(' ')); return 'cat ' + f[0]; },
+  'avance:11': (s) => { ok(!s.run('echo "bandi ALL=(ALL) ALL" | sudo tee /etc/sudoers.d/bandi').ev, 'avance 11: ALL twòp'); return s.run('echo "bandi ALL=(ALL) /usr/bin/systemctl" | sudo tee /etc/sudoers.d/bandi'); },
+  'avance:12': (s) => { ok(s.run('chage -M 90 bandi').code === 1, 'avance 12: chage san sudo refize'); return s.run('sudo chage -M 90 bandi'); },
+  'avance:13': (s) => 'echo TISHELL{' + s.run('grep "Failed password" ~/missions/journaux/auth.log | grep -o "from [0-9.]*" | sort | uniq -c | sort -n | tail -1').out.trim().split(' ').pop() + '}',
+  'avance:14': (s) => 'echo TISHELL{' + (s.run('who | grep bandi').out.match(/\(([\d.]+)\)/) || [])[1] + '}',
+  'avance:15': (s) => 'echo TISHELL{' + (s.run('journalctl -u ssh | grep "Accepted password for bandi"').out.match(/sshd\[(\d+)\]/) || [])[1] + '}',
+  'avance:16': (s) => { ok(!s.run('sudo logrotate /etc/logrotate.conf').ev, 'avance 16: san -f anyen pa vire'); return s.run('sudo logrotate -f /etc/logrotate.conf'); },
   'baz:20': (s) => {
     const found = s.run('find /var/cache -user bandi -size 1033c').out.trim().split('\n');
     ok(found.length === 1, '20: find jwenn yon sèl fichye', found.join(' '));
@@ -323,8 +340,8 @@ const SOLVE = {
 
 for (const lang of ['fr', 'kr']) {
   const s = session(lang);
-  const TOTAL = 56;
-  ok(s.game.list.length === TOTAL && s.game.list[20].key === 'reseau:01' && s.game.list[31].key === 'admin:01', `[${lang}] 56 misyon chaje (20 baz + 11 rezo + 25 admin)`, String(s.game.list.length));
+  const TOTAL = 72;
+  ok(s.game.list.length === TOTAL && s.game.list[20].key === 'reseau:01' && s.game.list[31].key === 'admin:01', `[${lang}] 72 misyon chaje (20 baz + 11 rezo + 25 admin + 16 avance)`, String(s.game.list.length));
   ok(s.game.list.every((x) => x.m.code && s.K.MISSION_ICONS[x.m.icon]) && new Set(s.game.list.map((x) => x.m.code)).size === TOTAL
     && new Set(s.game.list.map((x) => x.pack.id + ':' + x.m.icon)).size === TOTAL, `[${lang}] chak misyon gen pwòp non kòd, ak yon ikon ki inik nan pak li`);
   ok(s.run('soumet TISHELL{fo}').code === 1, `[${lang}] yon fo drapo refize`);
@@ -366,7 +383,7 @@ for (const lang of ['fr', 'kr']) {
     ok(!r3.actions.length && !r4.actions.length && r4.out.length > 50, `[${lang}] misyon lis ak misyon | cat pa netwaye`);
   }
   ok(s.game.allDone(), `[${lang}] tout misyon rezoud`, `${s.game.doneCount()}/${TOTAL}`);
-  ok(/56 \/ 56/.test(s.run('pwogre').out) && /7 · /.test(s.run('pwogre').out) && /11 · /.test(s.run('pwogre').out), `[${lang}] pwogre montre 56 / 56 ak nivo 7 ak 11`);
+  ok(/72 \/ 72/.test(s.run('pwogre').out) && /7 · /.test(s.run('pwogre').out) && /14 · /.test(s.run('pwogre').out), `[${lang}] pwogre montre 72 / 72 ak nivo 7 ak 14`);
 
   // Leurres : aucun faux drapeau n'est accepté
   const s2 = session(lang);
@@ -495,15 +512,15 @@ for (const lang of ['fr', 'kr']) {
   if (clean) {
     s.game.addPack(clean, false);
     s.game.installAll();
-    ok(s.game.list.length === 58, 'pakè egzanp lan ajoute 2 misyon');
-    s.run('misyon 57');
+    ok(s.game.list.length === 74, 'pakè egzanp lan ajoute 2 misyon');
+    s.run('misyon 73');
     const n = s.run('grep -c bash ~/egzanp/kont.txt').out.trim();
-    ok(s.run(`soumet TISHELL{${n}}`).code === 0 && s.game.isSolved(s.game.list[56]), 'egzanp 1: grep -c + soumet');
+    ok(s.run(`soumet TISHELL{${n}}`).code === 0 && s.game.isSolved(s.game.list[72]), 'egzanp 1: grep -c + soumet');
     s.run('cp ~/egzanp/kont.txt ~/egzanp/kont.sov');
     const r = s.run('chmod 444 ~/egzanp/kont.sov');
-    ok(!!r.ev && r.ev.mission === s.game.list[57], 'egzanp 2: cp + chmod 444 rezoud otomatikman');
+    ok(!!r.ev && r.ev.mission === s.game.list[73], 'egzanp 2: cp + chmod 444 rezoud otomatikman');
     const pl = s.K.online.payload(s.game);
-    ok(pl.count === 2 && pl.total === 58 && pl.solved.includes('egzanp:kont'), 'payload senkronizasyon an');
+    ok(pl.count === 2 && pl.total === 74 && pl.solved.includes('egzanp:kont'), 'payload senkronizasyon an');
   }
 }
 

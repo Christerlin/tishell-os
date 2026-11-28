@@ -138,6 +138,17 @@
           if (!['ssh', 'nginx', 'cron', 'cups'].includes(c.name)) bad(`${what}.name: service inconnu`);
           return { type: 'service', name: c.name, active: c.active !== false };
         }
+        case 'acl': {
+          if ((c.user === undefined) === (c.group === undefined)) bad(`${what}: user ou group attendu`);
+          if (!/^[rwx-]{1,3}$/.test(String(c.perm))) bad(`${what}.perm invalide`);
+          const o = { type: 'acl', path: path(c.path, what + '.path'), perm: String(c.perm) };
+          if (c.user !== undefined) o.user = name(c.user, what + '.user'); else o.group = name(c.group, what + '.group');
+          return o;
+        }
+        case 'sudo': {
+          if (!/^[a-z][a-z0-9_-]{0,30}$/.test(String(c.cmd))) bad(`${what}.cmd invalide`);
+          return { type: 'sudo', user: name(c.user, what + '.user'), cmd: String(c.cmd), allowed: c.allowed !== false };
+        }
         case 'link': return { type: 'link', path: path(c.path, what + '.path'), target: path(c.target, what + '.target') };
         case 'mode': {
           const o = { type: 'mode', path: path(c.path, what + '.path') };

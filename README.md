@@ -33,8 +33,10 @@ vrè fichye w yo, e pa gen anyen pou «enstale». Tout sa w fè rete andedan paj
 ## Sa ki ladan l
 
 - **Yon biwo Linux**: panèl anlè, dock anba, fenèt ki deplase, ak yon dosye `~/Bureau` ki parèt sou biwo a.
-- **Yon tèminal** ak plis pase 140 kòmand (`ls`, `cd`, `cat`, `grep`, `find`, `chmod`, `sudo`, `nano`, `apt`, `sed`, `awk`, `tar`…),
+- **Yon tèminal** ak plis pase 170 kòmand (`ls`, `cd`, `cat`, `grep`, `find`, `chmod`, `sudo`, `nano`, `apt`, `sed`, `awk`, `tar`…),
   pipe (`|`), redireksyon (`>`, `>>`, `2>`), `$(...)`, travay dèyè (`&`), jokè (`*`, `?`), varyab, alias, istwa ak konplesyon ak Tab.
+- **Script bash**: `if`, `for`, `while`, `case`, fonksyon, `test`, `read`, `$1`, `$@`. Ou ka ekri yon blòk sou plizyè liy nan tèminal la.
+- **Dwa avanse ak jounal**: ACL (`setfacl`, `getfacl`), SUID/SGID, `/etc/sudoers` ak `visudo`, `chage`, `journalctl`, `/var/log`, `who`, `last`, `logrotate`.
 - **Administrasyon sistèm, an similasyon**: lyen (`ln`), pwosesis (`ps`, `top`, `kill`, `jobs`), sèvis (`systemctl`),
   itilizatè ak gwoup (`useradd`, `usermod`, `passwd`, `su`), achiv (`tar`, `gzip`), `crontab`, `mount`, `fdisk -l`, `dpkg`, `/proc`, `/dev`.
 - **Kòmand rezo sou yon rezo imajinè** (`ping`, `ip`, `ifconfig`, `netstat`, `ss`, `traceroute`, `nslookup`, `dig`, `curl`,
@@ -42,7 +44,7 @@ vrè fichye w yo, e pa gen anyen pou «enstale». Tout sa w fè rete andedan paj
 - **Mesaj erè yo se vrè mesaj GNU/bash yo, an angle**, pou etidyan an rekonèt yo sou yon vrè Linux.
 - **Yon sistèm fichye ak pèmisyon Unix**: pwopriyetè, gwoup, `rwx`, `root`, `Permission denied`.
 - **Aplikasyon Fichiers**, ki montre menm dosye ak tèminal la.
-- **56 misyon** sou 11 nivo: baz yo, rezo a, epi dwa, gwoup, itilizatè, pwosesis ak zouti avanse. Yo tout gen endis.
+- **72 misyon** sou 14 nivo: baz yo, rezo a, dwa, gwoup, itilizatè, pwosesis, zouti avanse, epi script bash, dwa avanse ak jounal. Yo tout gen endis.
   Chak misyon gen yon non kòd ak yon ikon.
   Misyon yo se yon aplikasyon apa: yo pa kòmanse toutotan etidyan an pa mande sa.
 - **De lang**: fransè ak kreyòl ayisyen (bouton `KR` / `FR` nan panèl la).
@@ -122,6 +124,8 @@ js/util.js            zouti (glob, base64, koulè, PRNG)
 js/commands.js        kòmand baz yo ak rezo a + paj man
 js/textutils.js       sed, awk, tar, gzip
 js/sysadmin.js        lyen, pwosesis, sèvis, itilizatè, disk, pakè
+js/flow.js            script bash: if, for, while, case, fonksyon, test, read
+js/secu.js            ACL, SGID, sudoers, chage, jounal (journalctl, last, logrotate)
 js/vfs.js             sistèm fichye vityèl ak pèmisyon
 js/shell.js           shell la (pipe, redireksyon, varyab, glob)
 js/i18n.js            tèks fr / kr, bandwòl ASCII
@@ -129,6 +133,7 @@ js/challenges.js      motè misyon yo + kòmand jwèt
 challenges/baz.js     20 misyon baz yo
 challenges/reseau.js  11 misyon rezo yo
 challenges/admin.js   25 misyon sou dwa, gwoup, itilizatè, pwosesis, zouti
+challenges/avance.js  16 misyon sou script bash, dwa avanse, jounal
 js/online.js          sovgad, pakè JSON, senkronizasyon
 js/app.js             biwo a (fenèt, tèminal, fichye, misyon, editè)
 sw.js                 service worker (mòd san entènèt)
@@ -137,7 +142,7 @@ test/run.js           tès yo
 ```
 
 ```bash
-node test/run.js      # tout tès yo (shell, rezo, 56 misyon yo nan 2 lang, pakè, PWA, build)
+node test/run.js      # tout tès yo (shell, rezo, 72 misyon yo nan 2 lang, pakè, PWA, build)
 node tools/repl.js    # tèminal la nan Node, san navigatè
 node tools/build.js   # dist/tishell.html, yon sèl fichye
 node tools/icons.js   # rejenere ikon yo
@@ -165,8 +170,10 @@ de ton appareil, ne touche pas à tes vrais fichiers, et il n'y a rien à « ins
 ## Contenu
 
 - **Un bureau Linux** : panneau en haut, dock en bas, fenêtres déplaçables, et un dossier `~/Bureau` affiché sur le bureau.
-- **Un terminal** avec plus de 140 commandes (`ls`, `cd`, `cat`, `grep`, `find`, `chmod`, `sudo`, `nano`, `apt`, `sed`, `awk`, `tar`…),
+- **Un terminal** avec plus de 170 commandes (`ls`, `cd`, `cat`, `grep`, `find`, `chmod`, `sudo`, `nano`, `apt`, `sed`, `awk`, `tar`…),
   les pipes, les redirections, `$(...)`, les tâches de fond (`&`), les jokers, les variables, les alias, l'historique et la complétion par Tab.
+- **Les scripts bash** : `if`, `for`, `while`, `case`, fonctions, `test`, `read`, `$1`, `$@`. Un bloc peut s'écrire sur plusieurs lignes dans le terminal.
+- **Les droits avancés et les journaux** : ACL (`setfacl`, `getfacl`), SUID/SGID, `/etc/sudoers` et `visudo`, `chage`, `journalctl`, `/var/log`, `who`, `last`, `logrotate`.
 - **L'administration système, en simulation** : liens (`ln`), processus (`ps`, `top`, `kill`, `jobs`), services (`systemctl`),
   utilisateurs et groupes (`useradd`, `usermod`, `passwd`, `su`), archives (`tar`, `gzip`), `crontab`, `mount`, `fdisk -l`, `dpkg`, `/proc`, `/dev`.
 - **Des commandes réseau sur un réseau imaginaire** (`ping`, `ip`, `ifconfig`, `netstat`, `ss`, `traceroute`, `nslookup`,
@@ -174,7 +181,7 @@ de ton appareil, ne touche pas à tes vrais fichiers, et il n'y a rien à « ins
 - **Les messages d'erreur sont ceux de GNU/bash, en anglais**, pour que l'étudiant les reconnaisse sur un vrai Linux.
 - **Un système de fichiers avec les permissions Unix** : propriétaire, groupe, `rwx`, `root`, `Permission denied`.
 - **L'application Fichiers**, qui montre les mêmes dossiers que le terminal.
-- **56 missions** sur 11 niveaux (les bases, le réseau, puis les droits, les groupes, les utilisateurs, les processus et les outils avancés), avec des indices, un nom de code et une icône chacune. Les missions sont une application à part : rien ne démarre tant que
+- **72 missions** sur 14 niveaux (les bases, le réseau, les droits, les groupes, les utilisateurs, les processus, les outils avancés, puis les scripts bash, les droits avancés et les journaux), avec des indices, un nom de code et une icône chacune. Les missions sont une application à part : rien ne démarre tant que
   l'étudiant ne le demande pas.
 - **Deux langues** : français et créole haïtien (bouton `KR` / `FR`).
 - **La progression est enregistrée** dans le navigateur.

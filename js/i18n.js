@@ -92,7 +92,7 @@
         '`help` liste toutes les commandes ; `man ls` explique une commande en détail.',
         'La touche Tab complète les noms, ↑ rappelle la commande précédente, Ctrl-C annule la ligne.',
         'Clic droit sur le bureau (ou appui long sur téléphone) pour créer un dossier. Le bureau, c\'est le dossier `~/Bureau` : essaie `mkdir ~/Bureau/test` dans le terminal.',
-        "L'application Fichiers montre les mêmes dossiers que le terminal. L'application Missions propose 56 défis pour t'entraîner.",
+        "L'application Fichiers montre les mêmes dossiers que le terminal. L'application Missions propose 72 défis pour t'entraîner.",
         'Tes fichiers et ta progression sont enregistrés dans ce navigateur.',
       ].join('\n'),
       game_help: [
@@ -197,7 +197,7 @@
         '`help` bay lis tout kòmand yo; `man ls` esplike yon kòmand an detay.',
         'Touch Tab la konplete non yo, ↑ fè kòmand anvan an tounen, Ctrl-C anile liy lan.',
         'Klik dwat sou biwo a (oswa peze lontan sou telefòn) pou kreye yon dosye. Biwo a se dosye `~/Bureau`: eseye `mkdir ~/Bureau/test` nan tèminal la.',
-        'Aplikasyon Fichye a montre menm dosye ak tèminal la. Aplikasyon Misyon an gen 56 defi pou w antrene.',
+        'Aplikasyon Fichye a montre menm dosye ak tèminal la. Aplikasyon Misyon an gen 72 defi pou w antrene.',
         'Fichye w ak pwogrè w anrejistre nan navigatè sa a.',
       ].join('\n'),
       game_help: [

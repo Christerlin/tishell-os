@@ -74,6 +74,8 @@ Les chemins sont absolus ou commencent par `~` (le dossier personnel de `etidyan
 | `{ "type": "user", "name": "ana", "groups": ["sudo"] }` | le compte existe et appartient à ces groupes ; `"exists": false` : il n'existe plus. |
 | `{ "type": "group", "name": "etudiants" }` | le groupe existe (`"exists": false` : il n'existe plus). |
 | `{ "type": "service", "name": "nginx", "active": false }` | le service (`ssh`, `nginx`, `cron`, `cups`) est arrêté, ou démarré avec `true`. |
+| `{ "type": "acl", "path": "…", "user": "bandi", "perm": "r" }` | une ACL donne exactement ce droit à l'utilisateur (ou `"group": "…"` pour un groupe). |
+| `{ "type": "sudo", "user": "bandi", "cmd": "systemctl", "allowed": true }` | `/etc/sudoers` autorise (ou, avec `false`, n'autorise pas) cet utilisateur à lancer la commande avec sudo. |
 | `{ "type": "link", "path": "…", "target": "…" }` | `path` est un lien symbolique qui mène bien à `target`. |
 | `{ "type": "all", "of": [ … ] }` | toutes les vérifications de la liste sont vraies. |
 
