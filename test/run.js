@@ -6,7 +6,7 @@ const path = require('path');
 const vm = require('vm');
 
 const root = path.join(__dirname, '..');
-const SCRIPTS = ['js/util', 'js/commands', 'js/vfs', 'js/shell', 'js/i18n', 'js/challenges', 'challenges/baz', 'challenges/reseau', 'js/online'];
+const SCRIPTS = ['js/util', 'js/commands', 'js/textutils', 'js/sysadmin', 'js/vfs', 'js/shell', 'js/i18n', 'js/challenges', 'challenges/baz', 'challenges/reseau', 'js/online'];
 
 function boot(lang, opts) {
   const ctx = vm.createContext({ console, TextEncoder, TextDecoder, btoa, atob });
@@ -37,14 +37,16 @@ function session(lang, opts) {
     const res = {
       out: strip(r.chunks.filter((c) => !c.err).map((c) => c.s).join('')),
       err: strip(r.chunks.filter((c) => c.err).map((c) => c.s).join('')),
+      all: strip(r.chunks.map((c) => c.s).join('')),
       code: r.code, actions: r.actions, ev: env.game.after(line),
     };
     return res;
   };
   env.eq = (line, exp, code) => {
     const r = env.run(line);
-    ok(r.out + r.err === exp && (code === undefined || r.code === code), line,
-      `got ${JSON.stringify(r.out + r.err)} (${r.code})\n    exp ${JSON.stringify(exp)}${code === undefined ? '' : ` (${code})`}`);
+    const same = exp instanceof RegExp ? exp.test(r.all) : r.all === exp;
+    ok(same && (code === undefined || r.code === code), line,
+      `got ${JSON.stringify(r.all)} (${r.code})\n    exp ${exp instanceof RegExp ? String(exp) : JSON.stringify(exp)}${code === undefined ? '' : ` (${code})`}`);
   };
   return env;
 }
@@ -159,6 +161,99 @@ function session(lang, opts) {
   delete s.sh.fs.get('/usr/bin').c.ping; delete s.sh.fs.get('/bin').c.ping;
   ok(r('which ping').code === 1 && s.sh.fs.syncBins() === 2 && r('which ping').out === '/usr/bin/ping\n', 'syncBins: ansyen sovgad resevwa nouvo kòmand yo');
   ok(/Réseau simulé/.test(r('man ping').out) && /Réseau \(simulé\)/.test(r('help').out), 'man ak help di rezo a se yon similasyon');
+}
+
+/* ---------------- 1c. Kou a: lyen, pwosesis, itilizatè, sèvis, achiv, sed, awk ---------------- */
+{
+  const s = session('fr', { idle: true });
+  const BS = String.fromCharCode(92), D = String.fromCharCode(36);
+  // $(…), `…`, $((…))
+  s.eq('echo "moi: ' + D + '(whoami)" ' + D + '(echo a b | wc -w) `hostname` ' + D + '((2+3*4)) "' + D + '((10/3))"', 'moi: etidyan 2 tishell 14 3\n');
+  s.eq('F=' + D + '(ls /etc | grep -c host); echo ' + D + 'F; for=1; echo ' + D + '(echo ' + D + '(echo imbrique))', '3\nimbrique\n');
+  s.eq('echo ' + D + '(nope) fin', 'bash: nope: command not found\nPeut-être voulais-tu dire : more\nfin\n');
+  // Lyen senbolik ak lyen fizik
+  s.eq('ln -s Documents docs; ls -l | grep docs | awk \'{print ' + D + '1, ' + D + '9, ' + D + '10, ' + D + '11}\'; readlink docs; ls docs | cat; cd docs; pwd; cd ~', 'lrwxrwxrwx docs -> Documents\nDocuments\ncours-linux.txt\n/home/etidyan/docs\n');
+  s.eq('ln lisez-moi.txt deux.txt; ls -l deux.txt | cut -d" " -f2; echo fin >> deux.txt; tail -1 lisez-moi.txt; rm lisez-moi.txt; ls -l deux.txt | cut -d" " -f2; tail -1 deux.txt', '2\nfin\n1\nfin\n');
+  s.eq('ln -s /nope casse; cat casse; ln -s a casse; ln Documents x', "cat: casse: No such file or directory\nln: failed to create symbolic link 'casse': File exists\nln: Documents: hard link not allowed for directory\n", 1);
+  s.eq('rm docs casse; ls Documents | cat; find . -maxdepth 1 -type l | wc -l', 'cours-linux.txt\n0\n');
+  {
+    // Yon lyen fizik rete yon sèl fichye apre sovgad + rechajman
+    s.run('echo a > h1; ln h1 h2');
+    const saved = JSON.parse(JSON.stringify(s.sh.fs.dump()));
+    const fs2 = new s.K.VFS(saved);
+    const a = fs2.get('/home/etidyan/h1'), b = fs2.get('/home/etidyan/h2');
+    ok(a === b && fs2.nlink(a) === 2 && s.sh.fs.get('/home/etidyan/h1').id === undefined, 'lyen fizik: menm fichye a apre sovgad');
+  }
+  // umask, chgrp
+  s.eq('umask; umask 027; touch u.txt; mkdir ud; ls -ld u.txt ud | cut -c1-10; umask -S; umask 022', '0022\n-rw-r-----\ndrwxr-x---\nu=rwx,g=rx,o=\n');
+  s.eq('chgrp sudo u.txt; ls -l u.txt | cut -d" " -f4; chgrp root u.txt; chgrp nope u.txt', "sudo\nchgrp: changing group of 'u.txt': Operation not permitted\nchgrp: invalid group: 'nope'\n", 1);
+  // Pwosesis ak travay dèyè
+  s.eq('sleep 300 & sleep 200 &', '[1] 1400\n[2] 1401\n');
+  s.eq('jobs; ps | grep -c sleep; pgrep sleep | wc -l', '[1]-  Running                 sleep 300 &\n[2]+  Running                 sleep 200 &\n2\n2\n');
+  s.eq('kill %1; kill -9 1401; jobs; kill 999999; kill 212; kill abc', '[1]+  Terminated              sleep 300\n[2]+  Killed              sleep 200\nbash: kill: (999999) - No such process\nbash: kill: (212) - Operation not permitted\nbash: kill: abc: arguments must be process or job IDs\n', 1);
+  s.eq('echo salut &', /^\[1\] \d+\nsalut\n\[1\]\+  Done                    echo salut\n$/);
+  s.eq('ps aux | grep -c "sshd\\|nginx\\|cron"; ps -ef | head -1; kill -l | head -1 | cut -c1-21; sleep 9 & fg; killall nope', /^4\nUID          PID    PPID  C STIME TTY          TIME CMD\n 1\) SIGHUP\t 2\) SIGINT\n\[1\] \d+\nsleep 9\nnope: no process found\n$/, 1);
+  ok(/Tasks:/.test(s.run('top').out) && /systemd─┬─cron/.test(s.run('pstree').out), 'top ak pstree');
+  // Sèvis
+  s.eq('systemctl is-active nginx; systemctl stop nginx; sudo systemctl stop nginx; systemctl is-active nginx; curl localhost; ss -tln | grep -c ":80 "; pgrep nginx; sudo service nginx start; curl localhost; systemctl status nope',
+    "active\nFailed to stop nginx.service: Interactive authentication required.\nSee system logs and 'systemctl status nginx.service' for details.\ninactive\ncurl: (7) Failed to connect to localhost port 80 after 0 ms: Connection refused\n0\n<h1>TiShell</h1>\nUnit nope.service could not be found.\n", 5);
+  ok(s.run('sudo killall nginx').code === 0 && s.run('systemctl is-active nginx').out === 'inactive\n' && s.run('sudo systemctl start nginx').code === 0, 'touye yon sèvis fè l inaktif');
+  // Itilizatè ak gwoup
+  s.eq('useradd ana', 'useradd: Permission denied.\nuseradd: cannot lock /etc/passwd; try again later.\n', 1);
+  s.eq('sudo useradd -m -G sudo ana; id ana; tail -1 /etc/passwd; grep ^sudo /etc/group; ls -ld /home/ana | cut -d" " -f1,3,4; ls -A /home/ana | cat',
+    'uid=1002(ana) gid=1002(ana) groups=1002(ana),27(sudo)\nana:x:1002:1002:ana:/home/ana:/bin/bash\nsudo:x:27:etidyan,ana\ndrwxr-xr-x ana ana\n.bashrc\n.profile\n');
+  s.eq('sudo useradd ana; sudo useradd 9bad; sudo useradd -G nope bob', "useradd: user 'ana' already exists\nuseradd: invalid user name '9bad': use --badname to ignore\nuseradd: group 'nope' does not exist\n", 6);
+  s.eq('sudo su - ana; whoami; pwd; touch a; ls -l a | cut -d" " -f3,4; cat /etc/shadow; sudo whoami; exit; whoami; pwd', 'ana\n/home/ana\nana ana\ncat: /etc/shadow: Permission denied\nroot\nlogout\netidyan\n/home/etidyan\n');
+  s.eq('su ana', 'Password: \nsu: Authentication failure\n(Astuce : sur ce système, on devient root avec `sudo -i`, puis `exit` pour revenir.)\n', 1);
+  s.eq('sudo groupadd etudiants; sudo gpasswd -a ana etudiants; groups ana; sudo usermod -G etudiants ana; groups ana; sudo usermod -aG sudo ana; groups ana; sudo groupdel ana; sudo gpasswd -d ana etudiants; sudo groupdel etudiants; grep -c etudiants /etc/group',
+    "Adding user ana to group etudiants\nana : ana sudo etudiants\nana : ana etudiants\nana : ana etudiants sudo\ngroupdel: cannot remove the primary group of user 'ana'\nRemoving user ana from group etudiants\n0\n", 1);
+  s.eq('passwd bandi; sudo passwd ana | tail -1; sudo grep -c "^ana:' + BS + D + '6" /etc/shadow', 'passwd: You may not view or modify password information for bandi.\n(Simulation : aucun mot de passe n\'est demandé ni enregistré.)\npasswd: password updated successfully\n1\n');
+  {
+    // Kont yo sove ak sesyon an
+    const st = JSON.parse(JSON.stringify({ sh: s.sh.serialize(), fs: s.sh.fs.dump() }));
+    const sh2 = new s.K.Shell(new s.K.VFS(st.fs), st.sh);
+    ok(!!s.K.USERS.ana && s.K.USERS.ana.groups.includes('sudo') && sh2.fs.get('/home/ana').o === 'ana', 'kont ana tounen apre rechajman');
+    new s.K.Shell(new s.K.VFS());
+    ok(!s.K.USERS.ana && !('ana' in s.K.GIDS), 'yon nouvo sesyon rekòmanse ak kont pa defo yo');
+    s.K.resetAccounts(s.sh.accounts);
+  }
+  s.eq('sudo userdel etidyan; sudo userdel -r ana; id ana; ls /home | cat; sudo userdel ana', "userdel: user etidyan is currently used by process 1337\nid: 'ana': no such user\nbandi\netidyan\nuserdel: user 'ana' does not exist\n", 6);
+  s.eq('sudo adduser pye 2>/dev/null | head -2; sudo adduser pye sudo; id pye | cut -d" " -f3', "Adding user `pye' ...\nAdding new group `pye' (1002) ...\nAdding user `pye' to group `sudo' ...\nDone.\ngroups=1002(pye),27(sudo)\n");
+  // sed
+  s.run('printf x; cp /etc/passwd pw; cp Documents/cours-linux.txt c.txt');
+  s.eq("sed 's/Linux/LINUX/' c.txt | head -1; sed -n '3p' pw | cut -d: -f1; sed '1,2d' pw | head -1 | cut -d: -f1; sed -n '/bash/p' pw | wc -l; sed '2,$d' pw | wc -l",
+    "LINUX est un noyau (kernel) de système d'exploitation.\netidyan\netidyan\n4\n1\n");
+  s.eq("echo 'a b a' | sed 's/a/X/'; echo 'a b a' | sed 's/a/X/g'; echo 'un deux' | sed -E 's/(un) (deux)/" + BS + "2 " + BS + "1/'; echo chat | sed 's/chat/[&]/'; echo /a/b | sed 's#/a#/z#'", 'X b a\nX b X\ndeux un\n[chat]\n/z/b\n');
+  s.eq("sed -i 's/noyau/NOYAU/g' c.txt; grep -c NOYAU c.txt; sed -i 's/x/y/' /etc/hostname; sed 's/a/b' c.txt; sed -n 'p;p' c.txt | wc -l", "2\nsed: couldn't open temporary file /etc/hostname: Permission denied\nsed: -e expression #1, char 6: unterminated `s' command\n4\n");
+  // awk
+  s.eq("awk -F: '{print " + D + "1, " + D + "3}' pw | head -1; awk -F: '" + D + "3 >= 1000 {print " + D + "1}' pw; awk -F: 'NR == 1 {print NF}' pw; awk -F: '/nologin/ {print " + D + "NF}' pw",
+    'root 0\netidyan\nbandi\npye\n7\n/usr/sbin/nologin\n');
+  s.eq("seq 1 5 | awk '{s += " + D + "1} END {print s, NR, s / NR}'; echo 'a b c' | awk '{print NF, " + D + "NF, length(" + D + "0), toupper(" + D + "2), substr(" + D + "0, 3, 3)}'; echo '7 3' | awk '{if (" + D + "1 > " + D + "2) print \"gwo\"; else print \"piti\"}'",
+    '15 5 3\n3 c 5 B b c\ngwo\n');
+  s.eq("awk 'BEGIN {printf \"%5.2f|%-4s|%03d" + BS + "n\", 3.14159, \"ab\", 7; x = 2 ^ 10; print x \" octets\"}'; echo 'a:b' | awk -F: -v OFS=- '{" + D + "1 = \"z\"; print}'; awk -F: '" + D + "1 ~ /^b/ || " + D + "3 == 0 {n++} END {print n}' pw",
+    ' 3.14|ab  |007\n1024 octets\nz-b\n2\n');
+  s.eq("awk '{print' pw; awk '{for (i=1;i<3;i++) print}' pw", /^awk: line 1: syntax error.*\nawk: line 1: `for' n'est pas pris en charge par cet awk simulé\n$/, 2);
+  // tar ak gzip
+  s.run('mkdir -p p/src; echo un > p/a.txt; echo de > p/src/b.txt; chmod 600 p/a.txt');
+  s.eq('tar -cvf p.tar p; ls -l p.tar | cut -d" " -f5; tar -tf p.tar | wc -l; rm -r p; tar -xf p.tar; cat p/src/b.txt; ls -l p/a.txt | cut -c1-10', 'p/\np/a.txt\np/src/\np/src/b.txt\n10240\n4\nde\n-rw-------\n');
+  s.eq('tar czf p.tgz p; file p.tgz p.tar | cut -d: -f2 | cut -c1-17; mkdir o; tar -xzvf p.tgz -C o p/src | cat; ls o/p | cat; tar -xzf p.tar; tar tf nope.tar; tar cf', /^ gzip compressed \n POSIX tar archiv\np\/src\/\np\/src\/b\.txt\nsrc\n\ngzip: stdin: not in gzip format\ntar: Child returned status 1\ntar: Error is not recoverable: exiting now\ntar: nope\.tar: No such file or directory\ntar: Error is not recoverable: exiting now\ntar: .*\n(.*\n)?$/, 2);
+  s.eq('gzip p/src/b.txt; ls p/src | cat; zcat p/src/b.txt.gz; gzip p/src/b.txt.gz; gunzip p/src/b.txt.gz; cat p/src/b.txt; gzip -k p/a.txt; ls p | cat', 'b.txt.gz\nde\ngzip: p/src/b.txt.gz already has .gz suffix -- unchanged\nde\na.txt\na.txt.gz\nsrc\n');
+  ok(+s.run('seq 1 400 > gros.txt; gzip -k gros.txt; ls -l gros.txt.gz | cut -d" " -f5').out < +s.run('ls -l gros.txt | cut -d" " -f5').out, 'gzip: fichye a vin pi piti');
+  // Sistèm
+  s.eq('du -s Documents; du -sh /root; cat /proc/cpuinfo | grep -c processor; ls /dev | grep -c sda; mount | wc -l; mount /dev/sdb1 /mnt; fdisk -l; lsblk | wc -l',
+    "8\tDocuments\ndu: cannot read directory '/root': Permission denied\n4.0K\t/root\n2\n4\n4\nmount: /mnt: must be superuser to use mount.\nfdisk: cannot open /dev/sda: Permission denied\n5\n", 0);
+  s.eq('locate cours-linux; locate zzzz; logger -t test salut; sudo tail -1 /var/log/syslog | cut -d" " -f4-; crontab -l; echo "0 7 * * * date" > ct; crontab ct; crontab -l; crontab -r; crontab -l',
+    '/home/etidyan/Documents/cours-linux.txt\ntishell test: salut\nno crontab for etidyan\n0 7 * * * date\nno crontab for etidyan\n', 1);
+  ok(s.run('crontab -e').actions.some((a) => a.type === 'edit' && a.path === '/var/spool/cron/crontabs/etidyan'), 'crontab -e louvri editè a');
+  s.eq('dpkg -S /usr/bin/ls; dpkg -l | grep -c ^ii; apt-cache search web; apt show nmap | head -1; dpkg -s nope', "coreutils: /usr/bin/ls\n8\nnginx - small, powerful, scalable web/proxy server\nPackage: nmap\ndpkg-query: package 'nope' is not installed and no information is available\n", 1);
+  s.eq("echo 'echo arg=" + D + "1' > sc.sh; bash sc.sh wi;" + ' ' + ' sh -c "echo ' + D + '((6*7))"; bash nope.sh', 'arg=wi\n42\nbash: nope.sh: No such file or directory\n', 127);
+  s.eq('reboot; sudo shutdown -c; runlevel; locale | head -1; lsmod | head -2 | tail -1 | cut -c1-5; iwconfig | head -1', 'reboot: must be superuser.\nShutdown cancelled.\nN 5\nLANG=ht_HT.UTF-8\ne1000\nlo        no wireless extensions.\n');
+  // Rezo (rès la)
+  s.eq('whois ecole.ht | head -1; whois nope.ht; mtr serveur.lan | wc -l; scp a.txt serveur.lan:/tmp 2>&1 | head -1; scp a.txt nope.ht:/tmp 2>&1 | head -1', 'Domain Name: ECOLE.HT\nNo match for "NOPE.HT".\n3\netidyan@serveur.lan: Permission denied (publickey,password).\nssh: Could not resolve hostname nope.ht: Name or service not known\n');
+  s.eq('ssh-keygen -q; ls -l .ssh | tail -2 | awk \'{print ' + D + '1, ' + D + '9}\'; ssh-keygen -q | tail -1; head -1 .ssh/id_rsa', '-rw------- id_rsa\n-rw-r--r-- id_rsa.pub\nOverwrite (y/n)? \n-----BEGIN OPENSSH PRIVATE KEY-----\n');
+  s.eq('iptables -L; sudo iptables -A INPUT -p tcp --dport 22 -j ACCEPT; sudo iptables -P INPUT DROP; sudo iptables -S; sudo iptables -L INPUT | tail -1; sudo iptables -D INPUT 1; sudo iptables -F; sudo iptables -S | wc -l',
+    'iptables v1.8.9 (nf_tables): Could not fetch rule set generation id: Permission denied (you must be root)\n-P INPUT DROP\n-P FORWARD ACCEPT\n-P OUTPUT ACCEPT\n-A INPUT -p tcp --dport 22 -j ACCEPT\nACCEPT     tcp  --  anywhere             anywhere             tcp dpt:22\n3\n');
+  ok(/Processus/.test(s.run('help').out) && /lien symbolique/.test(s.run('ln --help').out) && s.run('which tar sed awk kill').out === '/usr/bin/tar\n/usr/bin/sed\n/usr/bin/awk\n', 'help, --help ak binè nouvo kòmand yo');
 }
 
 /* ---------------- 2. 20 misyon yo, ak vrè kòmand ---------------- */

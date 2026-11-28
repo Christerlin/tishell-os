@@ -1,13 +1,15 @@
 /* TiShell OS — service worker: tout fichye yo nan kach, pou paj la mache san entènèt.
  * Chanje VERSION chak fwa yon fichye chanje, pou navigatè yo pran nouvo vèsyon an. */
 'use strict';
-const VERSION = 'tishell-os-v7';
+const VERSION = 'tishell-os-v8';
 const ASSETS = [
   './',
   'index.html',
   'css/style.css',
   'js/util.js',
   'js/commands.js',
+  'js/textutils.js',
+  'js/sysadmin.js',
   'js/vfs.js',
   'js/shell.js',
   'js/i18n.js',

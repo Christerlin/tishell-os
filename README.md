@@ -27,8 +27,10 @@ vrè fichye w yo, e pa gen anyen pou «enstale». Tout sa w fè rete andedan paj
 ## Sa ki ladan l
 
 - **Yon biwo Linux**: panèl anlè, dock anba, fenèt ki deplase, ak yon dosye `~/Bureau` ki parèt sou biwo a.
-- **Yon tèminal** ak plis pase 80 kòmand (`ls`, `cd`, `cat`, `grep`, `find`, `chmod`, `sudo`, `nano`, `apt`…),
-  pipe (`|`), redireksyon (`>`, `>>`, `2>`), jokè (`*`, `?`), varyab, alias, istwa ak konplesyon ak Tab.
+- **Yon tèminal** ak plis pase 140 kòmand (`ls`, `cd`, `cat`, `grep`, `find`, `chmod`, `sudo`, `nano`, `apt`, `sed`, `awk`, `tar`…),
+  pipe (`|`), redireksyon (`>`, `>>`, `2>`), `$(...)`, travay dèyè (`&`), jokè (`*`, `?`), varyab, alias, istwa ak konplesyon ak Tab.
+- **Administrasyon sistèm, an similasyon**: lyen (`ln`), pwosesis (`ps`, `top`, `kill`, `jobs`), sèvis (`systemctl`),
+  itilizatè ak gwoup (`useradd`, `usermod`, `passwd`, `su`), achiv (`tar`, `gzip`), `crontab`, `mount`, `fdisk -l`, `dpkg`, `/proc`, `/dev`.
 - **Kòmand rezo sou yon rezo imajinè** (`ping`, `ip`, `ifconfig`, `netstat`, `ss`, `traceroute`, `nslookup`, `dig`, `curl`,
   `wget`, `ssh`, `nmap`): adrès yo ak repons yo envante, anyen pa soti nan aparèy la.
 - **Mesaj erè yo se vrè mesaj GNU/bash yo, an angle**, pou etidyan an rekonèt yo sou yon vrè Linux.
@@ -111,7 +113,9 @@ Pa gen okenn depandans. Kòd la se script klasik ki tache sou `globalThis.TiShel
 index.html            paj la
 css/style.css         estil biwo a
 js/util.js            zouti (glob, base64, koulè, PRNG)
-js/commands.js        kòmand yo + paj man
+js/commands.js        kòmand baz yo ak rezo a + paj man
+js/textutils.js       sed, awk, tar, gzip
+js/sysadmin.js        lyen, pwosesis, sèvis, itilizatè, disk, pakè
 js/vfs.js             sistèm fichye vityèl ak pèmisyon
 js/shell.js           shell la (pipe, redireksyon, varyab, glob)
 js/i18n.js            tèks fr / kr, bandwòl ASCII
@@ -154,8 +158,10 @@ de ton appareil, ne touche pas à tes vrais fichiers, et il n'y a rien à « ins
 ## Contenu
 
 - **Un bureau Linux** : panneau en haut, dock en bas, fenêtres déplaçables, et un dossier `~/Bureau` affiché sur le bureau.
-- **Un terminal** avec plus de 80 commandes (`ls`, `cd`, `cat`, `grep`, `find`, `chmod`, `sudo`, `nano`, `apt`…),
-  les pipes, les redirections, les jokers, les variables, les alias, l'historique et la complétion par Tab.
+- **Un terminal** avec plus de 140 commandes (`ls`, `cd`, `cat`, `grep`, `find`, `chmod`, `sudo`, `nano`, `apt`, `sed`, `awk`, `tar`…),
+  les pipes, les redirections, `$(...)`, les tâches de fond (`&`), les jokers, les variables, les alias, l'historique et la complétion par Tab.
+- **L'administration système, en simulation** : liens (`ln`), processus (`ps`, `top`, `kill`, `jobs`), services (`systemctl`),
+  utilisateurs et groupes (`useradd`, `usermod`, `passwd`, `su`), archives (`tar`, `gzip`), `crontab`, `mount`, `fdisk -l`, `dpkg`, `/proc`, `/dev`.
 - **Des commandes réseau sur un réseau imaginaire** (`ping`, `ip`, `ifconfig`, `netstat`, `ss`, `traceroute`, `nslookup`,
   `dig`, `curl`, `wget`, `ssh`, `nmap`) : adresses et réponses sont fictives, rien ne sort de l'appareil.
 - **Les messages d'erreur sont ceux de GNU/bash, en anglais**, pour que l'étudiant les reconnaisse sur un vrai Linux.

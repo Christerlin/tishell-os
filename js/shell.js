@@ -7,13 +7,49 @@
 
   class ShellSyntax extends Error {}
 
+  // Position de la parenthèse fermante de `$(` (les guillemets et l'imbrication sont respectés), ou -1
+  function matchParen(line, open) {
+    let depth = 0;
+    for (let i = open; i < line.length; i++) {
+      const c = line[i];
+      if (c === '\\') { i++; continue; }
+      if (c === "'" || c === '"') { const j = line.indexOf(c, i + 1); if (j < 0) return -1; i = j; continue; }
+      if (c === '(') depth++;
+      else if (c === ')' && --depth === 0) return i;
+    }
+    return -1;
+  }
+
+  // Arithmétique entière de $(( … )) : + - * / % et parenthèses, sans eval
+  function arith(expr) {
+    const toks = expr.match(/\d+|[-+*/%()]/g) || [];
+    let i = 0;
+    const prim = () => {
+      const t = toks[i++];
+      if (t === '(') { const v = sum(); i++; return v; }
+      if (t === '-') return -prim();
+      if (t === '+') return prim();
+      return parseInt(t, 10) || 0;
+    };
+    const prod = () => {
+      let v = prim();
+      while (toks[i] === '*' || toks[i] === '/' || toks[i] === '%') {
+        const op = toks[i++], r = prim();
+        v = op === '*' ? v * r : r === 0 ? 0 : op === '/' ? Math.trunc(v / r) : v % r;
+      }
+      return v;
+    };
+    function sum() { let v = prod(); while (toks[i] === '+' || toks[i] === '-') { const op = toks[i++], r = prod(); v = op === '+' ? v + r : v - r; } return v; }
+    return String(sum());
+  }
+
   function tokenize(line) {
     const toks = [];
     let i = 0, word = null;
     const part = (s, q) => {
       if (!word) word = { parts: [] };
       const last = word.parts[word.parts.length - 1];
-      if (last && last.q === q) last.s += s; else word.parts.push({ s, q });
+      if (last && last.q === q && q !== 'c') last.s += s; else word.parts.push({ s, q });
     };
     const end = () => { if (word) { toks.push({ w: word }); word = null; } };
     while (i < line.length) {
@@ -30,6 +66,10 @@
         while (j < line.length && line[j] !== '"') {
           if (line[j] === '\\' && j + 1 < line.length && '"\\$`'.includes(line[j + 1])) {
             s += line[j + 1] === '$' ? LIT_DOLLAR : line[j + 1]; j += 2;
+          } else if (line[j] === '$' && line[j + 1] === '(') {
+            const k = matchParen(line, j + 1);
+            if (k < 0) throw new ShellSyntax("unexpected EOF while looking for matching `)'");
+            s += line.slice(j, k + 1); j = k + 1; // gardé tel quel : expandDq s'en occupe
           } else s += line[j++];
         }
         if (j >= line.length) throw new ShellSyntax('unexpected EOF while looking for matching `"\'');
@@ -55,6 +95,17 @@
         else { toks.push({ op: '>', fd }); i++; }
         continue;
       }
+      // Substitution de commande : $(cmd) ou `cmd`
+      if (c === '$' && line[i + 1] === '(') {
+        const j = matchParen(line, i + 1);
+        if (j < 0) throw new ShellSyntax("unexpected EOF while looking for matching `)'");
+        part(line.slice(i + 2, j), 'c'); i = j + 1; continue;
+      }
+      if (c === '`') {
+        const j = line.indexOf('`', i + 1);
+        if (j < 0) throw new ShellSyntax("unexpected EOF while looking for matching ``'");
+        part(line.slice(i + 1, j), 'c'); i = j + 1; continue;
+      }
       part(c, 'n'); i++;
     }
     end();
@@ -72,7 +123,7 @@
       const op = t.op;
       if (op === '|') { endCmd(op); continue; }
       if (op === ';' || op === '&&' || op === '||' || op === '&') {
-        endCmd(op); list.push({ op: nextOp, pipe }); pipe = []; nextOp = op === '&' ? ';' : op; continue;
+        endCmd(op); list.push({ op: nextOp, pipe, bg: op === '&' }); pipe = []; nextOp = op === '&' ? ';' : op; continue;
       }
       if (op === '>&') { cmd.redirs.push({ op, fd: t.fd, to: t.to }); continue; }
       const nx = toks[k + 1];
@@ -89,6 +140,12 @@
     constructor(fs, st) {
       st = st || {};
       this.fs = fs;
+      K.resetAccounts(st.accounts);
+      this.accounts = st.accounts || null;               // comptes créés par useradd (null = comptes par défaut)
+      this.services = st.services || { ssh: true, nginx: true, cron: true, cups: true };
+      this.umask = st.umask === undefined ? 0o022 : st.umask;
+      fs.umask = this.umask;
+      this.jobs = []; this.procs = null; this.pidSeq = 1400; // tâches de fond et processus : durée de la session seulement
       this.user = st.user || 'etidyan';
       this.userStack = st.userStack || [];
       this.cwd = st.cwd || '/home/etidyan';
@@ -106,7 +163,8 @@
     }
     serialize() {
       return { user: this.user, userStack: this.userStack, cwd: this.cwd, oldpwd: this.oldpwd, env: this.env, vars: this.vars,
-        history: this.history.slice(-300), aliases: this.aliases, pkgs: this.pkgs };
+        history: this.history.slice(-300), aliases: this.aliases, pkgs: this.pkgs,
+        accounts: this.accounts, services: this.services, umask: this.umask };
     }
     abs(p) { return this.fs.norm(p, this.cwd, this.env.HOME); }
     prettyCwd() {
@@ -145,6 +203,7 @@
         for (const item of list) {
           if (item.op === '&&' && this.last !== 0) continue;
           if (item.op === '||' && this.last === 0) continue;
+          if (item.bg && K.jobs) { this.last = K.jobs.start(this, item); continue; }
           this.last = this.runPipe(item.pipe);
         }
       } catch (e) {
@@ -167,22 +226,71 @@
       });
     }
 
+    /** Exécute une ligne et renvoie sa sortie standard (sans les retours à la ligne finaux). */
+    capture(line) {
+      if (this.depth > 8) return '';
+      const saveTerm = this.term, saveOut = this.lastOut, saveCap = this.capturing;
+      this.term = []; this.capturing = true; this.depth++;
+      try { this.exec(line); } finally { this.depth--; this.capturing = saveCap; }
+      const produced = this.term;
+      this.term = saveTerm; this.lastOut = saveOut;
+      produced.filter((c) => c.err).forEach((c) => this.term.push(c)); // les erreurs restent visibles
+      return produced.filter((c) => !c.err).map((c) => c.s).join('').replace(/\n+$/, '');
+    }
+    /** $(cmd) → sortie de cmd ; $((1+2)) → 3 */
+    sub(inner) {
+      const t = inner.trim();
+      if (t[0] === '(' && t[t.length - 1] === ')' && matchParen(t, 0) === t.length - 1) return arith(this.expandVars(t.slice(1, -1)).replace(/[A-Za-z_]\w*/g, (v) => this.env[v] || this.vars[v] || '0'));
+      return this.capture(inner);
+    }
+    /** Contenu de "…" : variables, $(cmd) et `cmd` */
+    expandDq(t) {
+      let out = '', i = 0, lit = '';
+      const flush = () => { out += this.expandVars(lit); lit = ''; };
+      while (i < t.length) {
+        if (t[i] === '$' && t[i + 1] === '(') {
+          const j = matchParen(t, i + 1);
+          if (j > 0) { flush(); out += this.sub(t.slice(i + 2, j)); i = j + 1; continue; }
+        }
+        if (t[i] === '`') {
+          const j = t.indexOf('`', i + 1);
+          if (j > 0) { flush(); out += this.capture(t.slice(i + 1, j)); i = j + 1; continue; }
+        }
+        lit += t[i++];
+      }
+      flush();
+      return out;
+    }
+
     expandWord(w) {
-      let s = '', glob = false;
+      const words = [];
+      let s = '', glob = false, quoted = false;
       w.parts.forEach((p, idx) => {
+        if (p.q === 'c') {
+          // Non protégée, la sortie d'une commande est découpée en mots
+          const f = this.sub(p.s).split(/\s+/).filter(Boolean);
+          if (!f.length) return;
+          s += f[0];
+          for (let k = 1; k < f.length; k++) { words.push(s); s = f[k]; }
+          return;
+        }
         let t = p.s;
         if (p.q === 'n') {
           if (idx === 0 && t[0] === '~' && (t.length === 1 || t[1] === '/')) t = this.env.HOME + t.slice(1);
           t = this.expandVars(t);
           if (U.hasGlob(p.s)) glob = true;
-        } else if (p.q === 'd') t = this.expandVars(t);
+        } else {
+          quoted = true;
+          if (p.q === 'd') t = this.expandDq(t);
+        }
         s += t;
       });
       s = s.split(LIT_DOLLAR).join('$');
-      if (glob) { const m = this.glob(s); if (m.length) return m; }
+      if (glob && !words.length) { const m = this.glob(s); if (m.length) return m; }
       // Yon varyab vid san gimè disparèt (tankou bash)
-      if (s === '' && w.parts.every((p) => p.q === 'n')) return [];
-      return [s];
+      if (s === '' && !quoted && !words.length) return [];
+      words.push(s);
+      return words;
     }
 
     glob(pat) {
@@ -281,7 +389,7 @@
         sp.done = true; sp.append = true;
       }
 
-      const tty = isLast && !outTo && !out2err;
+      const tty = isLast && !outTo && !out2err && !this.capturing;
       const o = [];
       let code = 0;
       if (argv.length) code = this.invoke(argv, stdin, tty, o);
@@ -308,13 +416,16 @@
         if (!K.USERS[this.user].groups.includes('sudo') && this.user !== 'root') {
           o.push([2, `${this.user} is not in the sudoers file.  This incident will be reported.\n`]); return 1;
         }
-        if (rest[0] === '-i' || rest[0] === 'su' || rest[0] === '-s') {
+        // `sudo -i`, `sudo -s`, `sudo su`, `sudo su -` : shell root. (`sudo su - ana` passe par la commande su.)
+        if (rest[0] === '-i' || rest[0] === '-s' || (rest[0] === 'su' && rest.slice(1).every((x) => x[0] === '-'))) {
           this.userStack.push({ user: this.user, cwd: this.cwd, home: this.env.HOME });
           this.user = 'root'; this.env.USER = 'root'; this.env.HOME = '/root'; this.cwd = '/root';
           return 0;
         }
-        const prev = this.user; this.user = 'root';
-        try { return this.invoke(rest, stdin, tty, o); } finally { this.user = prev; }
+        const prev = this.user, depth = this.userStack.length, from = this.sudoFrom;
+        this.user = 'root'; this.sudoFrom = from || prev;
+        // Si la commande a ouvert une session (su), on y reste ; sinon on redevient l'utilisateur d'avant
+        try { return this.invoke(rest, stdin, tty, o); } finally { this.sudoFrom = from; if (this.userStack.length === depth) this.user = prev; }
       }
       let cmd = K.commands[name];
       let script = null;

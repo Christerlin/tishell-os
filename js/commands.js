@@ -146,7 +146,7 @@
     return `${MON[d.getMonth()]} ${String(d.getDate()).padStart(2, ' ')} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
   }
   function modeStr(n) {
-    let s = n.t === 'd' ? 'd' : '-';
+    let s = n.t === 'd' ? 'd' : n.t === 'l' ? 'l' : '-';
     for (let i = 0; i < 9; i++) s += (n.m >> (8 - i)) & 1 ? 'rwx'[i % 3] : '-';
     if (n.m & 0o1000) s = s.slice(0, 9) + (n.m & 1 ? 't' : 'T');
     return s;
@@ -224,13 +224,14 @@
     const o = g.o, fs = ctx.fs;
     let rc = 0, printed = false;
     const size = (n) => fs.size(n);
-    const nlink = (n) => (n.t === 'd' ? 2 + Object.values(n.c).filter((x) => x.t === 'd').length : 1);
+    const nlink = (n) => fs.nlink(n);
     const quote = (nm) => (!ctx.tty || !/[ '"$`\\!*?&|;<>()]/.test(nm) ? nm : nm.includes("'") ? `"${nm}"` : `'${nm}'`);
     const show = (e) => {
       const q = quote(e.name);
       const suf = o.F ? (e.n.t === 'd' ? '/' : e.n.m & 0o111 ? '*' : '') : '';
-      const col = !ctx.tty ? q : e.n.t === 'd' ? U.C.dir + q + U.C.r : e.n.m & 0o111 ? U.C.exe + q + U.C.r : q;
-      return { s: col + suf, len: q.length + suf.length };
+      const arrow = e.n.t === 'l' && o.l ? ' -> ' + e.n.to : '';
+      const col = (!ctx.tty ? q : e.n.t === 'l' ? U.C.cyan + q + U.C.r : e.n.t === 'd' ? U.C.dir + q + U.C.r : e.n.m & 0o111 ? U.C.exe + q + U.C.r : q) + arrow;
+      return { s: col + (e.n.t === 'l' ? '' : suf), len: q.length + suf.length + arrow.length };
     };
     const key = (s) => s.replace(/^\.+/, '').toLowerCase();
     const order = (ents) => {
@@ -282,7 +283,7 @@
     const targets = g.rest.length ? g.rest : ['.'];
     const files = [], dirs = [];
     for (const t of targets) {
-      const lk = look(ctx, t);
+      const lk = fs.lookup(ctx.abs(t), ctx.user, (!!o.l || !!o.d) && !t.endsWith('/')); // ls -l lien : le lien lui-même
       if (lk.e) { ctx.err(`ls: cannot access '${t}': ${E(lk.e)}`); rc = 2; continue; }
       if (lk.n.t === 'd' && !o.d) dirs.push({ name: t, n: lk.n }); else files.push({ name: t, n: lk.n });
     }
@@ -303,7 +304,7 @@
       const names = Object.keys(node.c).filter((nm) => (g.o.a || nm[0] !== '.') && (!g.o.d || node.c[nm].t === 'd')).sort((a, b) => cmp(a.toLowerCase(), b.toLowerCase()));
       names.forEach((nm, i) => {
         const n = node.c[nm], last = i === names.length - 1;
-        ctx.out(prefix + (last ? '└── ' : '├── ') + col(nm, n) + '\n');
+        ctx.out(prefix + (last ? '└── ' : '├── ') + (n.t === 'l' ? paint(ctx, U.C.cyan, nm) + ' -> ' + n.to : col(nm, n)) + '\n');
         if (n.t === 'd') { nd++; if (depth < max) walk(n, prefix + (last ? '    ' : '│   '), depth + 1); } else nf++;
       });
     };
@@ -479,6 +480,12 @@
     if (a.length > 1 && !into) { ctx.err(`cp: target '${dest}' is not a directory`); return 1; }
 
     const copy = (n, sDisp, tAbs, tDisp) => {
+      if (n.t === 'l') { // un lien rencontré dans un dossier est recopié tel quel
+        const tp = fs.lookupParent(tAbs, user);
+        if (tp.e || !fs.can(tp.p, user, 'w')) { ctx.err(`cp: cannot create symbolic link '${tDisp}': ${E(tp.e || 'EACCES')}`); return false; }
+        tp.p.c[tp.name] = K.VFS.clone(n, user);
+        return true;
+      }
       const tl = fs.lookup(tAbs, user);
       if (tl.e && tl.e !== 'ENOENT') { ctx.err(`cp: cannot stat '${tDisp}': ${E(tl.e)}`); return false; }
       if (n.t === 'f') {
@@ -556,7 +563,7 @@
 
   function headTail(isTail) {
     return function (ctx) {
-      const g = getopts(ctx.args, { flags: 'qv', val: 'nc', num: 'n', long: { lines: 'n', bytes: 'c', quiet: 'q', verbose: 'v' } });
+      const g = getopts(ctx.args, { flags: 'qvfF', val: 'nc', num: 'n', long: { lines: 'n', bytes: 'c', quiet: 'q', verbose: 'v' } });
       if (optErr(ctx, g)) return 1;
       const bytes = g.o.c !== undefined;
       const spec = bytes ? g.o.c : g.o.n !== undefined ? g.o.n : '10';
@@ -607,6 +614,8 @@
         const s = lk.n.s;
         const txt = /[^\x00-\x7f]/.test(s) ? 'Unicode text, UTF-8 text' : 'ASCII text';
         if (s === '') d = 'empty';
+        else if (K.gz && s.startsWith(K.gz.GZ)) d = `gzip compressed data, from Unix, original size modulo 2^32 ${U.bytes(s) - K.gz.GZ.length}`;
+        else if (K.tar && s.startsWith(K.tar.TAR)) d = 'POSIX tar archive (GNU)';
         else if (s.startsWith('\x7fELF')) d = 'ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, stripped';
         else if (/^#!.*\b(ba)?sh\b/.test(s)) d = `${/bash/.test(s.split('\n')[0]) ? 'Bourne-Again' : 'POSIX'} shell script, ${txt} executable`;
         else if (/^\s*<(!DOCTYPE|html|h1)/i.test(s)) d = `HTML document, ${txt}`;
@@ -693,6 +702,8 @@
         const d = p[++i];
         r += '|()+?{}'.includes(d) ? d : d === '<' || d === '>' ? '\\b' : '\\' + d;
       } else if ('+?|(){}'.includes(c)) r += '\\' + c;
+      else if (c === '$' && i < p.length - 1 && p.slice(i + 1, i + 3) !== '\\)' && p.slice(i + 1, i + 3) !== '\\|') r += '\\$';
+      else if (c === '^' && i > 0 && p.slice(i - 2, i) !== '\\(' && p.slice(i - 2, i) !== '\\|') r += '\\^';
       else if (c === '[') {
         const j = p.indexOf(']', i + 2);
         if (j < 0) r += '\\[';
@@ -744,6 +755,7 @@
       if (!fs.can(n, user, 'r')) problem(`grep: ${disp}: Permission denied`); else files.push({ name: disp, text: n.s });
     };
     const walk = (n, disp) => {
+      if (n.t === 'l') return; // grep -r ne suit pas les liens symboliques
       if (n.t === 'f') { addFile(disp, n); return; }
       if (!fs.can(n, user, 'r') || !fs.can(n, user, 'x')) { problem(`grep: ${disp || '.'}: Permission denied`); return; }
       Object.keys(n.c).sort().forEach((nm) => walk(n.c[nm], disp === '' ? nm : pj(disp, nm)));
@@ -1022,7 +1034,7 @@
           case '-name': case '-iname': { const re = U.globToRe(need(t), t === '-iname' ? 'i' : ''); fn = (x) => re.test(x.name); break; }
           case '-type': {
             const v = need(t);
-            if (!/^[fd]$/.test(v)) throw `find: Unknown argument to -type: ${v}`;
+            if (!/^[fdl]$/.test(v)) throw `find: Unknown argument to -type: ${v}`;
             fn = (x) => x.n.t === v; break;
           }
           case '-size': {
@@ -1041,7 +1053,7 @@
             fn = (x) => { const pm = x.n.m & 0o7777; return m[1] === '-' ? (pm & bits) === bits : m[1] === '/' ? (pm & bits) !== 0 : pm === bits; };
             break;
           }
-          case '-empty': fn = (x) => (x.n.t === 'd' ? !Object.keys(x.n.c).length : x.n.s.length === 0); break;
+          case '-empty': fn = (x) => (x.n.t === 'd' ? !Object.keys(x.n.c).length : x.n.t === 'f' && x.n.s.length === 0); break;
           case '-exec': {
             const cmd = [];
             while (i < a.length && a[i] !== ';' && a[i] !== '+') cmd.push(a[i++]);
@@ -1104,6 +1116,7 @@
   }
 
   function walkNodes(n, disp, fn) {
+    if (n.t === 'l') return; // chmod/chown -R ne touchent pas aux liens
     fn(n, disp);
     if (n.t === 'd') Object.keys(n.c).forEach((nm) => walkNodes(n.c[nm], pj(disp, nm), fn));
   }
@@ -1511,6 +1524,12 @@
       case undefined:
         ctx.out(`${me} 2.6.1 (amd64)\nUsage: ${me} [options] command\n\nMost used commands:\n  list - list packages based on package names\n  install - install packages\n  remove - remove packages\n  update - update list of available packages\n  upgrade - upgrade the system by installing/upgrading packages\n`);
         return 0;
+      case 'search': case 'show': case 'policy':
+        return C['apt-cache'] ? C['apt-cache'](Object.assign({}, ctx, { args: [sub].concat(a) })) : 1;
+      case 'clean': case 'autoclean': case 'autoremove':
+        if (needRoot()) return 100;
+        ctx.out(sub === 'autoremove' ? reading + '0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\n' : '');
+        return 0;
       default:
         ctx.err(`E: Invalid operation ${sub}`);
         return 100;
@@ -1907,13 +1926,17 @@
 
   const LISTEN = [['tcp', '0.0.0.0:22', 'sshd', 212], ['tcp', '0.0.0.0:80', 'nginx', 401], ['tcp', '127.0.0.1:631', 'cupsd', 388], ['tcp6', ':::22', 'sshd', 212], ['udp', '0.0.0.0:68', 'dhclient', 301], ['udp', '127.0.0.53:53', 'systemd-resolve', 190]];
 
+  // Un service arrêté (systemctl stop nginx) n'écoute plus
+  const SVC_OF = { sshd: 'ssh', nginx: 'nginx', cupsd: 'cups', cron: 'cron' };
+  const svcUp = (ctx, prog) => !SVC_OF[prog] || !ctx.sh.services || ctx.sh.services[SVC_OF[prog]] !== false;
+
   C.netstat = function (ctx) {
     const f = ctx.args.filter((a) => a[0] === '-').join('');
     if (f.includes('r')) return C.route(Object.assign({}, ctx, { args: f.includes('n') ? ['-n'] : [] }));
     const prog = f.includes('p');
     ctx.out('Active Internet connections (only servers)\n');
     ctx.out('Proto Recv-Q Send-Q Local Address           Foreign Address         State      ' + (prog ? ' PID/Program name' : '') + '\n');
-    LISTEN.filter((l) => (!f.includes('t') && !f.includes('u')) || (f.includes('t') && l[0].startsWith('tcp')) || (f.includes('u') && l[0] === 'udp')).forEach((l) => {
+    LISTEN.filter((l) => svcUp(ctx, l[2]) && ((!f.includes('t') && !f.includes('u')) || (f.includes('t') && l[0].startsWith('tcp')) || (f.includes('u') && l[0] === 'udp'))).forEach((l) => {
       const who = ctx.user === 'root' ? `${l[3]}/${l[2]}` : '-';
       ctx.out(`${l[0].padEnd(5)}      0      0 ${l[1].padEnd(23)} ${(l[0] === 'tcp6' ? ':::*' : '0.0.0.0:*').padEnd(23)} ${(l[0] === 'udp' ? '' : 'LISTEN').padEnd(11)}${prog ? ' ' + who : ''}\n`);
     });
@@ -1923,7 +1946,7 @@
   C.ss = function (ctx) {
     const f = ctx.args.filter((a) => a[0] === '-').join('');
     ctx.out('Netid  State   Recv-Q  Send-Q   Local Address:Port    Peer Address:Port' + (f.includes('p') ? '  Process' : '') + '\n');
-    LISTEN.filter((l) => (!f.includes('t') && !f.includes('u')) || (f.includes('t') && l[0].startsWith('tcp')) || (f.includes('u') && l[0] === 'udp')).forEach((l) => {
+    LISTEN.filter((l) => svcUp(ctx, l[2]) && ((!f.includes('t') && !f.includes('u')) || (f.includes('t') && l[0].startsWith('tcp')) || (f.includes('u') && l[0] === 'udp'))).forEach((l) => {
       const i = l[1].lastIndexOf(':'), addr = l[0] === 'tcp6' ? '[::]' : l[1].slice(0, i), port = l[1].slice(i + 1);
       const who = f.includes('p') && ctx.user === 'root' ? `  users:(("${l[2]}",pid=${l[3]},fd=3))` : '';
       ctx.out(`${(l[0] === 'udp' ? 'udp' : 'tcp').padEnd(6)} ${(l[0] === 'udp' ? 'UNCONN' : 'LISTEN').padEnd(7)} 0       ${l[0] === 'udp' ? '0  ' : '128'}      ${(addr + ':' + port).padStart(18)}         ${l[0] === 'tcp6' ? '[::]:*' : '0.0.0.0:*'}${who}\n`);
@@ -1977,6 +2000,7 @@
     if (e.kind === 'down' || !e.ports.some((p) => p[0] === port)) return { error: `${tool}: (7) Failed to connect to ${host} port ${port} after 0 ms: Connection refused`, code: 7, host, ip: e.ip, port };
     const notFound = '<html>\n<head><title>404 Not Found</title></head>\n<body>\n<center><h1>404 Not Found</h1></center>\n<hr><center>nginx/1.24.0</center>\n</body>\n</html>\n';
     let body = null;
+    if (e.kind === 'lo' && ctx.sh.services && ctx.sh.services.nginx === false && port === 80) return { error: `${tool}: (7) Failed to connect to ${host} port ${port} after 0 ms: Connection refused`, code: 7, host, ip: e.ip, port };
     if (e.kind === 'lo') {
       // Le serveur web local sert vraiment /var/www/html du système de fichiers simulé
       let p = ctx.fs.norm('/var/www/html/' + path.replace(/^\/+/, ''), '/', '/');
@@ -2134,16 +2158,20 @@
     ['sudo apt install nmap', 'nmap serveur.lan', 'nmap -sn 192.168.1.0/24']);
 
   /* `kòmand --help` montre paj man an (sof echo ak builtin yo, tankou nan bash) */
-  Object.keys(C).forEach((n) => {
-    const f = C[n];
-    if (f.builtin || n === 'echo' || !M[n]) return;
-    const w = function (ctx) {
-      if (ctx.args[0] === '--help') { ctx.out(manPage(n)); return 0; }
-      return f(ctx);
-    };
-    C[n] = Object.assign(w, f);
-  });
+  function wrapHelp(names) {
+    names.forEach((n) => {
+      const f = C[n];
+      if (!f || f.builtin || f.helped || n === 'echo' || !M[n]) return;
+      const w = function (ctx) {
+        if (ctx.args[0] === '--help') { ctx.out(manPage(n)); return 0; }
+        return f(ctx);
+      };
+      C[n] = Object.assign(w, f, { helped: true });
+    });
+  }
+  wrapHelp(Object.keys(C));
 
   K.getopts = getopts;
-  K.cmdutil = { getopts, optErr, readText, inputs, tr, dim, paint, modeStr, human, strftime };
+  K.cmdutil = { getopts, optErr, readText, inputs, tr, dim, paint, modeStr, human, strftime, doc, ndoc, wrapHelp, E, pj, look, stdinHint, unlinkErr, breToJs, posixClasses, CATS, T, lsDate };
+  K.netutil = { NET, resolve, isIp, lanIp, rtts, ms, hash };
 })(globalThis);

@@ -82,7 +82,7 @@
   /* Sovgad ak demaraj                                                   */
   /* ================================================================== */
   function save() {
-    const ok = K.store.set(K.KEY, { v: 1, lang: K.i18n.lang, fs: sh.fs.root, sh: sh.serialize(), game: game.serialize() });
+    const ok = K.store.set(K.KEY, { v: 1, lang: K.i18n.lang, fs: sh.fs.dump(), sh: sh.serialize(), game: game.serialize() });
     if (!ok && storageOk) { storageOk = false; print(U.C.yel + t('storage_off') + U.C.r + '\n'); }
   }
 
@@ -455,16 +455,18 @@
     if (!names.length) { fList.appendChild(el('div', 'f-note', t('f_empty'))); return; }
     names.forEach((name) => {
       const n = lk.n.c[name];
+      // Un lien symbolique se comporte comme ce vers quoi il pointe
+      const real = n.t === 'l' ? fs.lookup(U.join(fpath, name), user).n || n : n;
       const row = el('button', 'f-row' + (name[0] === '.' ? ' dot' : ''));
       row.type = 'button';
       row.setAttribute('role', 'listitem');
-      row.appendChild(svgUse(n.t === 'd' ? 'i-dir' : 'i-file'));
-      row.appendChild(el('span', 'f-name', name));
-      row.appendChild(el('span', 'f-meta', n.t === 'd' ? '' : K.cmdutil.human(fs.size(n))));
+      row.appendChild(svgUse(real.t === 'd' ? 'i-dir' : 'i-file'));
+      row.appendChild(el('span', 'f-name', name + (n.t === 'l' ? ' → ' + n.to : '')));
+      row.appendChild(el('span', 'f-meta', real.t === 'd' ? '' : K.cmdutil.human(fs.size(real))));
       row.appendChild(el('span', 'f-meta', `${K.cmdutil.modeStr(n)} ${n.o}`));
       row.addEventListener('click', () => {
         const p = U.join(fpath, name);
-        if (n.t === 'd') { fpath = p; renderFiles(); } else openEditor({ path: p, user: sh.user });
+        if (real.t === 'd') { fpath = p; renderFiles(); } else if (real.t === 'f') openEditor({ path: p, user: sh.user });
       });
       fList.appendChild(row);
     });
@@ -497,7 +499,8 @@
       b.tabIndex = 0;
       b.setAttribute('role', 'button');
       b.dataset.name = name;
-      b.appendChild(svgUse(n.c[name].t === 'd' ? 'i-files' : 'i-editor'));
+      const real = n.c[name].t === 'l' ? sh.fs.lookup(DESK + '/' + name, ME).n || n.c[name] : n.c[name];
+      b.appendChild(svgUse(real.t === 'd' ? 'i-files' : 'i-editor'));
       if (renaming === name) {
         const inp = el('input');
         inp.type = 'text'; inp.value = name; inp.spellcheck = false;
@@ -542,8 +545,11 @@
   }
 
   function openDeskItem(name) {
-    const n = deskNode(), c = n && n.c[name];
+    const n = deskNode();
+    let c = n && n.c[name];
     if (!c) return;
+    if (c.t === 'l') c = sh.fs.lookup(DESK + '/' + name, ME).n || c;
+    if (c.t === 'l') { toast(`${name}: ${K.ERR.ENOENT}`, 'warn'); return; }
     if (c.t === 'd') { openApp('files'); fpath = DESK + '/' + name; renderFiles(); }
     else openEditor({ path: DESK + '/' + name, user: ME });
   }
