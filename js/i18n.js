@@ -249,7 +249,7 @@
   K.ascii = function (text) {
     return [0, 1, 2, 3, 4].map((r) => ' ' + [...text].map((ch) => (FONT[ch] || FONT[' '])[r]).join(' '));
   };
-  const CREDIT = 'Developed by Christerlin Joseph';
+  const CREDIT = 'Développé par Christerlin Joseph';
   /** → lignes de la bannière pour un terminal de `cols` colonnes (version compacte si l'écran est étroit) */
   K.banner = function (cols) {
     const art = K.ascii('TiShell OS');
