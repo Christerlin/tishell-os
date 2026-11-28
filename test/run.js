@@ -6,7 +6,7 @@ const path = require('path');
 const vm = require('vm');
 
 const root = path.join(__dirname, '..');
-const SCRIPTS = ['js/util', 'js/commands', 'js/textutils', 'js/sysadmin', 'js/vfs', 'js/shell', 'js/flow', 'js/secu', 'js/i18n', 'js/challenges', 'challenges/baz', 'challenges/reseau', 'challenges/admin', 'challenges/avance', 'js/online'];
+const SCRIPTS = ['js/util', 'js/commands', 'js/textutils', 'js/sysadmin', 'js/vfs', 'js/shell', 'js/flow', 'js/secu', 'js/disk', 'js/config', 'js/i18n', 'js/challenges', 'challenges/baz', 'challenges/reseau', 'challenges/admin', 'challenges/avance', 'challenges/systeme', 'js/online'];
 
 function boot(lang, opts) {
   const ctx = vm.createContext({ console, TextEncoder, TextDecoder, btoa, atob });
@@ -241,7 +241,7 @@ function session(lang, opts) {
   ok(+s.run('seq 1 400 > gros.txt; gzip -k gros.txt; ls -l gros.txt.gz | cut -d" " -f5').out < +s.run('ls -l gros.txt | cut -d" " -f5').out, 'gzip: fichye a vin pi piti');
   // Sistèm
   s.eq('du -s Documents; du -sh /root; cat /proc/cpuinfo | grep -c processor; ls /dev | grep -c sda; mount | wc -l; mount /dev/sdb1 /mnt; fdisk -l; lsblk | wc -l',
-    "8\tDocuments\ndu: cannot read directory '/root': Permission denied\n4.0K\t/root\n2\n4\n4\nmount: /mnt: must be superuser to use mount.\nfdisk: cannot open /dev/sda: Permission denied\n5\n", 0);
+    "8\tDocuments\ndu: cannot read directory '/root': Permission denied\n4.0K\t/root\n2\n4\n4\nmount: /mnt: must be superuser to use mount.\nfdisk: cannot open /dev/sda: Permission denied\n7\n", 0);
   s.eq('locate cours-linux; locate zzzz; logger -t test salut; sudo tail -1 /var/log/syslog | cut -d" " -f4-; crontab -l; echo "0 7 * * * date" > ct; crontab ct; crontab -l; crontab -r; crontab -l',
     '/home/etidyan/Documents/cours-linux.txt\ntishell test: salut\nno crontab for etidyan\n0 7 * * * date\nno crontab for etidyan\n', 1);
   ok(s.run('crontab -e').actions.some((a) => a.type === 'edit' && a.path === '/var/spool/cron/crontabs/etidyan'), 'crontab -e louvri editè a');
@@ -259,6 +259,142 @@ function session(lang, opts) {
 /* ---------------- 2. 20 misyon yo, ak vrè kòmand ---------------- */
 const FLAG = /TISHELL\{[^}\s]+\}/;
 const DOL = String.fromCharCode(36);
+/* ---------- Disk: patisyon, sistèm fichye, fstab, swap, kota, LVM, dd ---------- */
+{
+  const s = session('fr');
+  s.eq('lsblk | grep -c disk; ls /dev | grep -c "^sd[bc]$"', '3\n2\n');
+  s.eq('fdisk /dev/sdb', 'fdisk: cannot open /dev/sdb: Permission denied\n', 1);
+  s.eq('sudo fdisk /dev/sdz', 'fdisk: cannot open /dev/sdz: No such file or directory\n', 1);
+  s.eq("printf 'n\\n\\n\\n\\n+500M\\nq\\n' | sudo fdisk /dev/sdb > /dev/null; ls /dev | grep -c sdb1", '0\n');
+  s.eq("printf 'g\\nn\\n\\n\\n+500M\\nn\\n\\n\\n+300M\\nt\\n2\\nswap\\nw\\n' | sudo fdisk /dev/sdb | grep -c 'Created a new'", '4\n');
+  s.eq('sudo fdisk -l /dev/sdb | grep "^/dev"', '/dev/sdb1    2048 1026047 1024000 500M Linux filesystem\n/dev/sdb2 1026048 1640447  614400 300M Linux swap\n');
+  s.eq('lsblk | grep sdb', 'sdb       8:16   0    2G  0 disk \n├─sdb1    8:17   0  500M  0 part \n└─sdb2    8:18   0  300M  0 part \n');
+  s.eq('sudo mkdir /mnt/data; sudo mount /dev/sdb1 /mnt/data', /wrong fs type, bad option, bad superblock on \/dev\/sdb1/, 32);
+  s.eq('mkfs.ext4 /dev/sdb1', 'mkfs.ext4: Permission denied while trying to determine filesystem size\n', 1);
+  s.eq('sudo mkfs.ext4 -L donnees /dev/sdb1 | head -2', 'mke2fs 1.47.0 (5-Feb-2023)\nCreating filesystem with 128000 4k blocks and 32000 inodes\n');
+  s.eq('sudo mount /dev/sdb1 /mnt/nope', 'mount: /mnt/nope: mount point does not exist.\n', 32);
+  s.eq('sudo mount /dev/sdb9 /mnt/data', 'mount: /mnt/data: special device /dev/sdb9 does not exist.\n', 32);
+  s.eq('sudo touch /mnt/data/dessous; sudo mount /dev/sdb1 /mnt/data; ls /mnt/data', 'lost+found\n');
+  s.eq('mount | tail -1; grep -c sdb1 /proc/mounts', '/dev/sdb1 on /mnt/data type ext4 (rw,relatime)\n1\n');
+  s.eq('df -h /mnt/data', 'Filesystem      Size  Used Avail Use% Mounted on\n/dev/sdb1       465M   28K  442M   1% /mnt/data\n');
+  s.eq('sudo mkfs.ext4 /dev/sdb1', '/dev/sdb1 is mounted; will not make a filesystem here!\n', 1);
+  s.eq('sudo touch /mnt/data/garde.txt; cd /mnt/data; sudo umount /mnt/data', 'umount: /mnt/data: target is busy.\n', 32);
+  s.eq('cd; sudo umount /mnt/data; ls /mnt/data; sudo umount /mnt/data', 'dessous\numount: /mnt/data: not mounted.\n', 32);
+  s.eq('sudo mount -o ro LABEL=donnees /mnt/data; ls /mnt/data | cat; sudo touch /mnt/data/x', "garde.txt\nlost+found\ntouch: cannot touch '/mnt/data/x': Read-only file system\n", 1);
+  s.eq('sudo mount -o remount,rw /mnt/data; sudo touch /mnt/data/x; echo $?', '0\n');
+  s.eq('sudo blkid /dev/sdb1', /^\/dev\/sdb1: LABEL="donnees" UUID="[0-9a-f-]{36}" BLOCK_SIZE="4096" TYPE="ext4"\n$/);
+  // espas ak kota
+  s.eq('sudo chmod 777 /mnt/data; dd if=/dev/zero of=/mnt/data/gros bs=1M count=600', "dd: error writing '/mnt/data/gros': No space left on device\n", 1);
+  s.eq('dd if=/dev/zero of=/mnt/data/z bs=1M count=10 2>&1 | head -2; ls -lh /mnt/data/z | cut -d" " -f5', '10+0 records in\n10+0 records out\n10M\n');
+  s.eq('rm /mnt/data/z; sudo quotacheck -cum /mnt/data', 'quotacheck: Mountpoint (or device) /mnt/data not found or has no quota enabled.\n', 1);
+  s.eq('sudo mount -o remount,usrquota /mnt/data; sudo quotacheck -cum /mnt/data; sudo quotaon /mnt/data; sudo setquota -u etidyan 4 8 0 0 /mnt/data; echo $?', '0\n');
+  s.eq('seq 1 5000 > /mnt/data/trop.txt', 'bash: /mnt/data/trop.txt: Disk quota exceeded\n');
+  s.eq('quota | tail -1 | tr -s " "', ' /dev/sdb1 0 4 8 1 0 0 \n');
+  s.eq('sudo repquota /mnt/data | grep -c etidyan; sudo quotaoff /mnt/data; seq 1 5000 > /mnt/data/trop.txt; echo $?', '1\n0\n');
+  // swap
+  s.eq('sudo swapon /dev/sdb2', 'swapon: /dev/sdb2: read swap header failed\n', 255);
+  s.eq('sudo mkswap /dev/sdb2 | head -1; sudo swapon /dev/sdb2; swapon | wc -l; free -h | grep Swap | tr -s " "', 'Setting up swapspace version 1, size = 300 MiB (314568704 bytes)\n3\nSwap: 1.3Gi 0B 1.3Gi\n');
+  // fstab ak redemaraj
+  s.eq('sudo mount -a; echo $?', '0\n');
+  s.eq('echo "/dev/sdb1 /mnt/data ext4 defaults 0 2" | sudo tee -a /etc/fstab > /dev/null; sudo reboot > /dev/null 2>&1; mount | tail -1; swapon | wc -l', '/dev/sdb1 on /mnt/data type ext4 (rw,relatime)\n2\n');
+  s.eq('sudo umount /mnt/data; sudo mount /mnt/data; grep -c /mnt/data /proc/mounts', '1\n');
+  // LVM
+  s.eq('sudo pvcreate /dev/sdb1', "  Can't open /dev/sdb1 exclusively.  Mounted filesystem?\n", 5);
+  s.eq('sudo parted -s /dev/sdc mklabel gpt > /dev/null; sudo parted -s /dev/sdc mkpart primary 1MiB 100% > /dev/null; sudo parted /dev/sdc print | tail -2 | tr -s " "', ' 1 1049kB 1.07GB 1.07GB primary \n\n');
+  s.eq('sudo pvcreate /dev/sdc1; sudo vgcreate vg0 /dev/sdc1', '  Physical volume "/dev/sdc1" successfully created.\n  Volume group "vg0" successfully created\n', 0);
+  s.eq('sudo lvcreate -L 5G -n gros vg0', '  Volume group "vg0" has insufficient free space (255 extents): 1280 required.\n', 5);
+  s.eq('sudo lvcreate -L 500M -n web vg0; sudo mkfs.ext4 -q /dev/vg0/web; sudo mkdir /srv/web; sudo mount /dev/mapper/vg0-web /srv/web; df -h /srv/web | tail -1 | tr -s " "', '  Logical volume "web" created.\n/dev/mapper/vg0-web 465M 28K 442M 1% /srv/web\n');
+  s.eq('sudo lvextend -L +200M /dev/vg0/web | head -1; df -h /srv/web | tail -1 | tr -s " " | cut -d" " -f2', '  Size of logical volume vg0/web changed from 500.00 MiB (125 extents) to 700.00 MiB (175 extents).\n465M\n');
+  s.eq('sudo resize2fs /dev/vg0/web > /dev/null; df -h /srv/web | tail -1 | tr -s " " | cut -d" " -f2; sudo lvs | tail -1 | tr -s " "', '651M\n web vg0 -wi-ao---- 700.00m\n');
+  s.eq('sudo lvremove /dev/vg0/web', '  Logical volume vg0/web contains a filesystem in use.\n', 5);
+  s.eq('lsblk | tail -2', '└─sdc1        8:33   0 1023M  0 part \n  └─vg0-web 253:0    0  700M  0 lvm  /srv/web\n');
+  s.eq('sudo dd if=/dev/zero of=/dev/sdb1 bs=1M count=1', /Device or resource busy/, 1);
+  {
+    // Sovgad: yon volim ki monte ak yon volim ki demonte tounen jan yo te ye a
+    s.run('sudo touch /srv/web/index.html; sudo umount /mnt/data');
+    const st = JSON.parse(JSON.stringify({ sh: s.sh.serialize(), fs: s.sh.fs.dump() }));
+    const sh2 = new s.K.Shell(new s.K.VFS(st.fs), st.sh);
+    const out = (l) => strip(sh2.run(l).chunks.map((c) => c.s).join(''));
+    ok(out('ls /srv/web | cat; ls /mnt/data | cat') === 'index.html\nlost+found\ndessous\n', 'sovgad: volim ki monte a rete, sa ki demonte a kache', out('ls /srv/web; ls /mnt/data'));
+    ok(out('sudo mount /mnt/data; ls /mnt/data | cat') === 'aquota.user\ngarde.txt\nlost+found\ntrop.txt\nx\n', 'sovgad: fichye volim demonte a tounen lè w remonte l', out('ls /mnt/data'));
+  }
+}
+
+/* ---------- Rezo, parefe, sèvis ---------- */
+{
+  const s = session('fr');
+  s.eq('ip -br a | tail -1 | tr -s " "', 'eth0 UP 192.168.1.42/24 fe80::42:c0ff:fea8:12a/64 \n');
+  s.eq('ip addr add 192.168.1.50/24 dev eth0', 'RTNETLINK answers: Operation not permitted\n', 2);
+  s.eq('sudo ip addr add 192.168.1.50/24', 'Not enough information: "dev" argument is required.\n', 1);
+  s.eq('sudo ip addr add 192.168.1.50/24 dev eth0; ip a show eth0 | grep -c "inet "; hostname -I', '2\n192.168.1.42\n');
+  s.eq('sudo ip link set eth0 down; ping -c 1 serveur.lan; curl -s ecole.ht; ping -c 1 localhost | grep -c "1 received"', "ping: connect: Network is unreachable\ncurl: (7) Failed to connect to ecole.ht port 80 after 0 ms: Couldn't connect to server\n1\n");
+  s.eq('sudo ip link set eth0 up; sudo ip route del default; ping -c 1 ecole.ht; ping -c 1 serveur.lan | grep -c "1 received"; ip route | wc -l', 'ping: connect: Network is unreachable\n1\n1\n');
+  s.eq('sudo ip route add default via 10.0.0.1', 'Error: Nexthop has invalid gateway.\n', 2);
+  s.eq('sudo ip route add default via 192.168.1.1; ping -c 1 ecole.ht | grep -c "1 received"', '1\n');
+  s.eq('sudo cp /etc/resolv.conf /tmp/r; echo "" | sudo tee /etc/resolv.conf > /dev/null; ping -c 1 ecole.ht; ping -c 1 203.0.113.25 | grep -c "1 received"; sudo cp /tmp/r /etc/resolv.conf', 'ping: ecole.ht: Temporary failure in name resolution\n1\n');
+  s.sh.fs.writeFile('/etc/network/interfaces', 'auto eth0\niface eth0 inet static\n    address 10.0.0.5\n    netmask 255.255.255.0\n    gateway 10.0.0.1\n', 'root');
+  s.eq('sudo ifup eth0; sudo ifdown eth0; ip -br a | tail -1 | tr -s " "; sudo ifup eth0; ip -br a | tail -1 | tr -s " "; ip route | head -1', 'ifup: interface eth0 already configured\neth0 DOWN \neth0 UP 10.0.0.5/24 fe80::42:c0ff:fea8:12a/64 \ndefault via 10.0.0.1 dev eth0\n');
+  s.eq('sudo reboot > /dev/null 2>&1; hostname -I', '10.0.0.5\n');
+  s.eq('hostnamectl set-hostname x', 'Could not set static hostname: Interactive authentication required.\n', 1);
+  s.eq('sudo hostnamectl set-hostname srv-web; hostname; cat /etc/hostname; hostnamectl | head -1', 'srv-web\nsrv-web\n Static hostname: srv-web\n');
+  ok(s.sh.prompt().host === 'srv-web', 'envit la montre nouvo non machin nan');
+  s.eq('sudo hostname temporaire; hostname; sudo reboot > /dev/null 2>&1; hostname', 'temporaire\nsrv-web\n');
+  // ufw
+  s.eq('ufw status', 'ERROR: You need to be root to run this script\n', 1);
+  s.eq('sudo ufw status; sudo ufw allow ssh; sudo ufw allow 80/tcp; sudo ufw allow 80/tcp; sudo ufw allow from 192.168.1.20 to any port 3306; sudo ufw deny 23', 'Status: inactive\nRules updated\nRules updated\nSkipping adding existing rule\nRules updated\nRules updated\n');
+  s.eq('sudo ufw allow nimporte; sudo ufw allow 99999', "ERROR: Could not find a profile matching 'nimporte'\nERROR: Bad port\n", 1);
+  s.eq('sudo ufw enable; sudo ufw status numbered | grep -c "^\\["; sudo ufw delete 4; sudo ufw status | grep -c DENY; sudo grep -c tuple /etc/ufw/user.rules', 'Firewall is active and enabled on system startup\n4\nRule deleted\n0\n3\n');
+  s.eq('sudo ufw status | sed -n 5,7p', '22/tcp                     ALLOW       Anywhere\n80/tcp                     ALLOW       Anywhere\n3306                       ALLOW       192.168.1.20\n');
+  // sshd_config
+  s.eq('sudo sshd -t; echo $?', '0\n');
+  s.eq("sudo sed -i 's/^#Port 22/Port 2222/' /etc/ssh/sshd_config; ss -tln | grep -c ':22 '; sudo systemctl restart ssh; ss -tln | grep -c ':2222 '; ssh -p 22 localhost", '2\n2\nssh: connect to host localhost port 22: Connection refused\n', 255);
+  s.eq('echo "Prot 99" | sudo tee -a /etc/ssh/sshd_config > /dev/null; sudo sshd -t', '/etc/ssh/sshd_config: line 24: Bad configuration option: Prot\n/etc/ssh/sshd_config: terminating, 1 bad configuration options\n', 255);
+  s.eq('sudo systemctl restart ssh; systemctl is-active ssh; sudo journalctl -u ssh | grep -c "Bad configuration option"', /^Job for ssh\.service failed[\s\S]*\ninactive\n1\n$/);
+  s.eq("sudo sed -i '/^Prot/d' /etc/ssh/sshd_config; sudo systemctl start ssh; systemctl is-active ssh", 'active\n', 0);
+  // inite systemd
+  s.eq('systemctl is-enabled cups; sudo systemctl disable --now cups 2>&1 | cut -c1-8; systemctl is-enabled cups; systemctl is-active cups', 'enabled\nRemoved \ndisabled\ninactive\n', 3);
+  s.eq('sudo systemctl stop nginx; sudo reboot > /dev/null 2>&1; systemctl is-active nginx; systemctl is-active cups', 'active\ninactive\n', 3);
+  s.sh.fs.writeFile('/etc/systemd/system/monapp.service', '[Unit]\nDescription=Mon application\n\n[Service]\nExecStart=/opt/monapp.sh --port 8080\nUser=www-data\n\n[Install]\nWantedBy=multi-user.target\n', 'root');
+  s.eq('sudo systemctl start monapp', 'Unit monapp.service could not be found.\n', 5);
+  s.eq('sudo systemctl daemon-reload; systemctl is-active monapp; sudo systemctl start monapp; sudo journalctl -u monapp | grep -c "No such file"', /^inactive\nJob for monapp\.service failed[\s\S]*\n1\n$/);
+  s.eq('echo "echo ok" | sudo tee /opt/monapp.sh > /dev/null; sudo systemctl start monapp; sudo journalctl -u monapp | grep -c "Permission denied"', /\n1\n$/);
+  s.eq('sudo chmod +x /opt/monapp.sh; sudo systemctl start monapp; systemctl is-active monapp; ps aux | grep -c "^www-data.*monapp.sh --port 8080"; systemctl status monapp | sed -n 2p', 'active\n1\n     Loaded: loaded (/etc/systemd/system/monapp.service; disabled; preset: enabled)\n');
+  s.eq('sudo reboot > /dev/null 2>&1; systemctl is-active monapp; sudo systemctl enable --now monapp 2>&1 | cut -c1-15; sudo reboot > /dev/null 2>&1; systemctl is-active monapp', 'inactive\nCreated symlink\nactive\n');
+  s.eq('systemctl list-unit-files | grep -c service; systemctl cat monapp | head -1', '6\n# /etc/systemd/system/monapp.service\n');
+}
+
+/* ---------- Zouti: diff, cmp, xargs, zip, rsync, at ---------- */
+{
+  const s = session('fr');
+  s.run("printf 'un\\ndeux\\ntrois\\nquatre\\n' > a.txt; printf 'un\\ndos\\ntrois\\nquatre\\ncinq\\n' > b.txt; printf 'un\\ntrois\\nquatre\\n' > c.txt");
+  s.eq('diff a.txt a.txt; echo $?', '0\n');
+  s.eq('diff a.txt b.txt', '2c2\n< deux\n---\n> dos\n4a5\n> cinq\n', 1);
+  s.eq('diff a.txt c.txt', '2d1\n< deux\n', 1);
+  s.eq('diff -u a.txt b.txt | tail -n +3', '@@ -1,4 +1,5 @@\n un\n-deux\n+dos\n trois\n quatre\n+cinq\n', 0);
+  s.eq('diff -q a.txt b.txt; diff a.txt nope', 'Files a.txt and b.txt differ\ndiff: nope: No such file or directory\n', 2);
+  s.eq('cmp a.txt b.txt; cmp -s a.txt a.txt; echo $?', 'a.txt b.txt differ: byte 5, line 2\n0\n');
+  s.eq('mkdir -p d1/sub d2; cp a.txt d1; cp b.txt d2/a.txt; echo x > d1/sub/f; echo y > d1/seul; diff -rq d1 d2', 'Files d1/a.txt and d2/a.txt differ\nOnly in d1: seul\nOnly in d1: sub\n', 1);
+  s.eq('ls *.txt | xargs -n 2 echo', 'a.txt b.txt\nc.txt lisez-moi.txt\n');
+  s.eq('printf "a b\\nc\\n" | xargs -I {} echo "[{}]"', '[a b]\n[c]\n');
+  s.eq('ls [abc].txt | xargs -I {} cp {} {}.bak; ls *.bak | wc -l; find . -name "*.bak" | xargs rm; ls *.bak 2>&1 | wc -l', '3\n1\n');
+  s.eq('echo nope | xargs ls > /dev/null 2>&1; echo $?; echo | xargs -r echo vide', '123\n');
+  s.eq('zip -r arch.zip d1 a.txt | wc -l; unzip -l arch.zip | tail -1 | tr -s " "; zip vide.zip nope', "6\n 46 6 files\n\tzip warning: name not matched: nope\n\nzip error: Nothing to do! (vide.zip)\n", 12);
+  s.eq('unzip -q arch.zip -d out; cat out/d1/sub/f; diff -r d1 out/d1; echo $?; unzip a.txt 2>&1 | grep -c "not found"', 'x\n0\n1\n');
+  s.eq('rsync -av d1/ sauve/ | head -5', 'sending incremental file list\n./\na.txt\nseul\nsub/\n');
+  s.eq('echo plus > d1/nouveau; rm d1/seul; rsync -avn --delete d1/ sauve/ | sed -n 2,3p; ls sauve | wc -l', 'deleting seul\nnouveau\n3\n');
+  s.eq('rsync -a --delete d1/ sauve/; diff -r d1 sauve; echo $?; rsync -av d1/ sauve/ | sed -n 2p', '0\n\n');
+  s.eq('rsync -a d1 sauve2; ls sauve2; rsync d1 x', 'd1\nskipping directory d1\n');
+  s.eq('chmod 700 d1/a.txt; rsync -a d1/ sauve/; ls -l sauve/a.txt | cut -c1-10', '-rwx------\n');
+  s.eq('rsync -a d1 etidyan@nimporte.lan:/srv/ 2>&1 | head -1', 'ssh: Could not resolve hostname nimporte.lan: Name or service not known\n');
+  s.eq('at now + 5 minutes', /at: no command given/, 1);
+  s.eq('echo "touch ~/fait.txt" | at demain', 'syntax error. Last token seen: demain\nGarbled time\n', 1);
+  s.eq('echo "touch ~/fait.txt" | at now + 5 minutes 2>&1 | head -1; atq | cut -f1; at -c 1 | tail -1', 'warning: commands will be executed using /bin/sh\n1\ntouch ~/fait.txt\n');
+  ok(!s.sh.fs.get('/home/etidyan/fait.txt'), 'at: travay la poko egzekite');
+  s.sh.sys.at.jobs[0].t = Date.now() - 1000;
+  s.eq('ls ~/fait.txt; atq | wc -l', '/home/etidyan/fait.txt\n0\n');
+  s.eq('echo "echo x" | sudo at noon tomorrow 2>/dev/null; atq | wc -l; atrm 2; sudo atrm 2; sudo atq | wc -l', '0\n2: Not owner\n0\n');
+}
+
 const SOLVE = {
   'baz:01': (s) => s.run('pwd'),
   'baz:02': (s) => { s.run('cd ~/missions/02'); s.run('ls'); return 'cat drapeau.txt'; },
@@ -331,6 +467,38 @@ const SOLVE = {
   'avance:14': (s) => 'echo TISHELL{' + (s.run('who | grep bandi').out.match(/\(([\d.]+)\)/) || [])[1] + '}',
   'avance:15': (s) => 'echo TISHELL{' + (s.run('journalctl -u ssh | grep "Accepted password for bandi"').out.match(/sshd\[(\d+)\]/) || [])[1] + '}',
   'avance:16': (s) => { ok(!s.run('sudo logrotate /etc/logrotate.conf').ev, 'avance 16: san -f anyen pa vire'); return s.run('sudo logrotate -f /etc/logrotate.conf'); },
+  'systeme:01': (s) => { ok(!s.run('lsblk').ev, 'systeme 01: gade pa ase'); return s.run("printf 'n\\n\\n\\n\\n+500M\\nw\\n' | sudo fdisk /dev/sdb"); },
+  'systeme:02': (s) => { s.run('sudo mkfs.ext4 /dev/sdb1'); s.run('sudo mkdir /mnt/data'); return s.run('sudo mount /dev/sdb1 /mnt/data'); },
+  'systeme:03': (s) => { ok(!s.run('echo "/dev/sdb1 /mnt/data ext4 defaults 0 2" | sudo tee -a /etc/fstab').ev, 'systeme 03: fòk gen yon reboot'); return s.run('sudo reboot'); },
+  'systeme:04': (s) => { s.run('sudo parted -s /dev/sdb mkpart primary linux-swap 501MiB 801MiB'); ok(!s.run('sudo mkswap /dev/sdb2').ev, 'systeme 04: mkswap pa ase'); return s.run('sudo swapon /dev/sdb2'); },
+  'systeme:05': (s) => { s.run('sudo pvcreate /dev/sdc'); s.run('sudo vgcreate vg0 /dev/sdc'); return s.run('sudo lvcreate -L 400M -n web vg0'); },
+  'systeme:06': (s) => { s.run('sudo mount -o remount,usrquota /mnt/data'); s.run('sudo quotacheck -cum /mnt/data'); s.run('sudo quotaon /mnt/data'); return s.run('sudo setquota -u bandi 1000 2000 0 0 /mnt/data'); },
+  'systeme:07': (s) => { ok(!s.run('sudo hostname serveur-web').ev, 'systeme 07: hostname sèl pa dire'); return s.run('sudo hostnamectl set-hostname serveur-web'); },
+  'systeme:08': (s) => {
+    s.sh.fs.writeFile('/etc/network/interfaces', 'auto lo\niface lo inet loopback\n\nauto eth0\niface eth0 inet static\n    address 192.168.1.50/24\n    gateway 192.168.1.1\n', 'root');
+    ok(!s.run('ip -br a').ev, 'systeme 08: fòk konfigirasyon an aplike');
+    s.run('sudo systemctl restart networking');
+    return s.run('ip -br a');
+  },
+  'systeme:09': (s) => { s.run('sudo ufw allow ssh'); s.run('sudo ufw allow 80/tcp'); return s.run('sudo ufw enable'); },
+  'systeme:10': (s) => {
+    s.run("sudo sed -i 's/^#Port 22/Port 2222/' /etc/ssh/sshd_config"); s.run("sudo sed -i 's/^#PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config");
+    ok(!s.run('ss -tln').ev, 'systeme 10: fòk sèvis la relanse');
+    s.run('sudo systemctl restart ssh');
+    return s.run('ss -tln');
+  },
+  'systeme:11': (s) => {
+    s.sh.fs.writeFile('/etc/systemd/system/veille.service', '[Unit]\nDescription=Veille\n\n[Service]\nExecStart=/opt/veille.sh\n\n[Install]\nWantedBy=multi-user.target\n', 'root');
+    ok(s.run('sudo systemctl start veille').code === 5, 'systeme 11: san daemon-reload inite a pa egziste');
+    s.run('sudo systemctl daemon-reload');
+    ok(!s.run('sudo systemctl start veille').ev, 'systeme 11: start san enable pa ase');
+    return s.run('sudo systemctl enable veille');
+  },
+  'systeme:12': () => 'diff ~/missions/outils/service.conf.bak ~/missions/outils/service.conf',
+  'systeme:13': (s) => s.run('rsync -a ~/missions/outils/site/ ~/missions/outils/miroir/'),
+  'systeme:14': (s) => s.run('cd ~/missions/outils && zip -r site.zip site'),
+  'systeme:15': (s) => s.run('cd ~/missions/outils/vrac && cat ../a_supprimer.txt | xargs rm'),
+  'systeme:16': (s) => { ok(!s.run('echo "touch ~/missions/outils/fait.txt" | at now + 5 minutes').ev, 'systeme 16: fòk atq'); return s.run('atq'); },
   'baz:20': (s) => {
     const found = s.run('find /var/cache -user bandi -size 1033c').out.trim().split('\n');
     ok(found.length === 1, '20: find jwenn yon sèl fichye', found.join(' '));
@@ -340,8 +508,8 @@ const SOLVE = {
 
 for (const lang of ['fr', 'kr']) {
   const s = session(lang);
-  const TOTAL = 72;
-  ok(s.game.list.length === TOTAL && s.game.list[20].key === 'reseau:01' && s.game.list[31].key === 'admin:01', `[${lang}] 72 misyon chaje (20 baz + 11 rezo + 25 admin + 16 avance)`, String(s.game.list.length));
+  const TOTAL = 88;
+  ok(s.game.list.length === TOTAL && s.game.list[20].key === 'reseau:01' && s.game.list[31].key === 'admin:01', `[${lang}] 88 misyon chaje (20 baz + 11 rezo + 25 admin + 16 avance + 16 systeme)`, String(s.game.list.length));
   ok(s.game.list.every((x) => x.m.code && s.K.MISSION_ICONS[x.m.icon]) && new Set(s.game.list.map((x) => x.m.code)).size === TOTAL
     && new Set(s.game.list.map((x) => x.pack.id + ':' + x.m.icon)).size === TOTAL, `[${lang}] chak misyon gen pwòp non kòd, ak yon ikon ki inik nan pak li`);
   ok(s.run('soumet TISHELL{fo}').code === 1, `[${lang}] yon fo drapo refize`);
@@ -383,7 +551,7 @@ for (const lang of ['fr', 'kr']) {
     ok(!r3.actions.length && !r4.actions.length && r4.out.length > 50, `[${lang}] misyon lis ak misyon | cat pa netwaye`);
   }
   ok(s.game.allDone(), `[${lang}] tout misyon rezoud`, `${s.game.doneCount()}/${TOTAL}`);
-  ok(/72 \/ 72/.test(s.run('pwogre').out) && /7 · /.test(s.run('pwogre').out) && /14 · /.test(s.run('pwogre').out), `[${lang}] pwogre montre 72 / 72 ak nivo 7 ak 14`);
+  ok(/88 \/ 88/.test(s.run('pwogre').out) && /7 · /.test(s.run('pwogre').out) && /17 · /.test(s.run('pwogre').out), `[${lang}] pwogre montre 88 / 88 ak nivo 7 ak 17`);
 
   // Leurres : aucun faux drapeau n'est accepté
   const s2 = session(lang);
@@ -512,15 +680,15 @@ for (const lang of ['fr', 'kr']) {
   if (clean) {
     s.game.addPack(clean, false);
     s.game.installAll();
-    ok(s.game.list.length === 74, 'pakè egzanp lan ajoute 2 misyon');
-    s.run('misyon 73');
+    ok(s.game.list.length === 90, 'pakè egzanp lan ajoute 2 misyon');
+    s.run('misyon 89');
     const n = s.run('grep -c bash ~/egzanp/kont.txt').out.trim();
-    ok(s.run(`soumet TISHELL{${n}}`).code === 0 && s.game.isSolved(s.game.list[72]), 'egzanp 1: grep -c + soumet');
+    ok(s.run(`soumet TISHELL{${n}}`).code === 0 && s.game.isSolved(s.game.list[88]), 'egzanp 1: grep -c + soumet');
     s.run('cp ~/egzanp/kont.txt ~/egzanp/kont.sov');
     const r = s.run('chmod 444 ~/egzanp/kont.sov');
-    ok(!!r.ev && r.ev.mission === s.game.list[73], 'egzanp 2: cp + chmod 444 rezoud otomatikman');
+    ok(!!r.ev && r.ev.mission === s.game.list[89], 'egzanp 2: cp + chmod 444 rezoud otomatikman');
     const pl = s.K.online.payload(s.game);
-    ok(pl.count === 2 && pl.total === 74 && pl.solved.includes('egzanp:kont'), 'payload senkronizasyon an');
+    ok(pl.count === 2 && pl.total === 90 && pl.solved.includes('egzanp:kont'), 'payload senkronizasyon an');
   }
 }
 

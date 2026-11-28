@@ -12,7 +12,7 @@ const readline = require('readline');
 
 const root = path.join(__dirname, '..');
 const ctx = vm.createContext({ console, TextEncoder, TextDecoder, btoa, atob });
-['js/util', 'js/commands', 'js/textutils', 'js/sysadmin', 'js/vfs', 'js/shell', 'js/flow', 'js/secu', 'js/i18n', 'js/challenges', 'challenges/baz', 'challenges/reseau', 'challenges/admin', 'challenges/avance'].forEach((f) => {
+['js/util', 'js/commands', 'js/textutils', 'js/sysadmin', 'js/vfs', 'js/shell', 'js/flow', 'js/secu', 'js/disk', 'js/config', 'js/i18n', 'js/challenges', 'challenges/baz', 'challenges/reseau', 'challenges/admin', 'challenges/avance', 'challenges/systeme'].forEach((f) => {
   const p = path.join(root, f + '.js');
   vm.runInContext(fs.readFileSync(p, 'utf8'), ctx, { filename: p });
 });
