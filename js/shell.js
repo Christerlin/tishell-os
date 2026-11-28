@@ -160,6 +160,8 @@
       this.pkgs = st.pkgs || [];
       this.last = 0; this.lastLine = ''; this.lastOut = ''; this.depth = 0;
       this.term = []; this.actions = [];
+      this.funcs = {}; this.inbuf = []; this.pos = ['bash']; this.budget = 20000;   // scripts : fonctions, entrée de `read`, $1 $2…
+      this.fnDepth = 0; this.scriptDepth = 0; this.pending = null;
     }
     serialize() {
       return { user: this.user, userStack: this.userStack, cwd: this.cwd, oldpwd: this.oldpwd, env: this.env, vars: this.vars,
@@ -173,7 +175,7 @@
       if (this.cwd.startsWith(h + '/')) return '~' + this.cwd.slice(h.length);
       return this.cwd;
     }
-    prompt() { return { user: this.user, host: 'tishell', path: this.prettyCwd(), sym: this.user === 'root' ? '#' : '$' }; }
+    prompt() { return { user: this.user, host: 'tishell', path: this.prettyCwd(), sym: this.user === 'root' ? '#' : '$', cont: this.pending !== null }; }
     emit(s, err) { if (!s) return; this.term.push({ s, err: !!err }); if (!err) this.lastOut += s; }
 
     run(line, opts) {
@@ -191,13 +193,22 @@
         this.history.push(line);
         if (this.history.length > 500) this.history.shift();
       }
+      // Bloc pas encore fermé (if, for, while…) : on attend la suite, comme l'invite `>` de bash
+      if (this.pending !== null) { line = this.pending + '\n' + line; this.pending = null; }
+      if (opts.multiline !== false && K.flow && K.flow.incomplete(line)) { this.pending = line; return this.result(); }
       this.lastLine = line;
-      this.exec(line);
+      this.budget = 20000; this.inbuf = [];
+      try { this.exec(line); } catch (e) { if (!e || !e.flowSig) throw e; if (typeof e.code === 'number') this.last = e.code; }
       return this.result();
     }
     result() { return { chunks: this.term, actions: this.actions, code: this.last }; }
 
     exec(line) {
+      if (!K.flow || !K.flow.needs(line)) return this.execOne(line);
+      try { K.flow.run(this, line); } catch (e) { this.fail(e); }
+    }
+    /** Une liste simple : `a | b && c ; d &` (les blocs if/for/while sont gérés par flow.js) */
+    execOne(line) {
       try {
         const list = parse(tokenize(line));
         for (const item of list) {
@@ -206,14 +217,16 @@
           if (item.bg && K.jobs) { this.last = K.jobs.start(this, item); continue; }
           this.last = this.runPipe(item.pipe);
         }
-      } catch (e) {
-        if (e instanceof ShellSyntax) { this.emit('bash: ' + e.message + '\n', true); this.last = 2; }
-        else { this.emit('tishell: erè entèn: ' + e.message + '\n', true); if (G.console) console.error(e); this.last = 1; }
-      }
+      } catch (e) { this.fail(e); }
+    }
+    fail(e) {
+      if (e && e.flowSig) throw e;                     // break, continue, return, exit : remontent jusqu'au bloc concerné
+      if (e instanceof ShellSyntax) { this.emit('bash: ' + e.message + '\n', true); this.last = 2; }
+      else { this.emit('tishell: erè entèn: ' + e.message + '\n', true); if (G.console) console.error(e); this.last = 1; }
     }
 
     expandVars(t) {
-      return t.replace(/\$(\?|\$|[0-9]|#|[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})/g, (m, n) => {
+      return t.replace(/\$(\?|\$|[0-9]|#|@|\*|[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})/g, (m, n) => {
         if (n === '?') return String(this.last);
         if (n === '$') return '1337';
         if (n[0] === '{') n = n.slice(1, -1);
@@ -240,9 +253,10 @@
     /** $(cmd) → sortie de cmd ; $((1+2)) → 3 */
     sub(inner) {
       const t = inner.trim();
-      if (t[0] === '(' && t[t.length - 1] === ')' && matchParen(t, 0) === t.length - 1) return arith(this.expandVars(t.slice(1, -1)).replace(/[A-Za-z_]\w*/g, (v) => this.env[v] || this.vars[v] || '0'));
+      if (t[0] === '(' && t[t.length - 1] === ')' && matchParen(t, 0) === t.length - 1) return this.arith(t.slice(1, -1));
       return this.capture(inner);
     }
+    arith(e) { return arith(this.expandVars(e).replace(/[A-Za-z_]\w*/g, (v) => this.env[v] || this.vars[v] || '0')); }
     /** Contenu de "…" : variables, $(cmd) et `cmd` */
     expandDq(t) {
       let out = '', i = 0, lit = '';
@@ -263,6 +277,15 @@
     }
 
     expandWord(w) {
+      if (w.parts.length === 1 && w.parts[0].q === 'd' && w.parts[0].s === '$@') return this.pos.slice(1);   // "$@" : un mot par argument
+      // Accolades : {1..5}, {a,b,c}
+      if (w.parts.length === 1 && w.parts[0].q === 'n' && w.parts[0].s.includes('{')) {
+        const t = w.parts[0].s;
+        let m = t.match(/^(.*?)\{(-?\d+)\.\.(-?\d+)\}(.*)$/), alts = null;
+        if (m) { alts = []; const a = +m[2], b = +m[3], d = a <= b ? 1 : -1; for (let v = a; d > 0 ? v <= b : v >= b; v += d) { alts.push(String(v)); if (alts.length > 1000) break; } }
+        else { m = t.match(/^(.*?)\{([^{}]*,[^{}]*)\}(.*)$/); if (m) { alts = m[2].split(','); m = [m[0], m[1], null, null, m[3]]; } }
+        if (alts) return [].concat(...alts.map((x) => this.expandWord({ parts: [{ s: m[1] + x + m[4], q: 'n' }] })));
+      }
       const words = [];
       let s = '', glob = false, quoted = false;
       w.parts.forEach((p, idx) => {
@@ -427,6 +450,7 @@
         // Si la commande a ouvert une session (su), on y reste ; sinon on redevient l'utilisateur d'avant
         try { return this.invoke(rest, stdin, tty, o); } finally { this.sudoFrom = from; if (this.userStack.length === depth) this.user = prev; }
       }
+      if (this.funcs[name]) return this.callFn(name, argv, o);
       let cmd = K.commands[name];
       let script = null;
       if (name.includes('/')) {
@@ -461,26 +485,24 @@
       return typeof r === 'number' ? r : 0;
     }
 
-    runScript(text, argv, stdin, o) {
+    /** Exécute un script. `sourced` : dans le shell courant (source), les variables restent. */
+    runScript(text, argv, stdin, o, sourced) {
       if (this.depth > 8) { o.push([2, 'bash: maximum recursion depth exceeded\n']); return 1; }
-      const saveTerm = this.term, saveVars = Object.assign({}, this.vars), saveOut = this.lastOut;
+      const saveTerm = this.term, saveVars = Object.assign({}, this.vars), saveOut = this.lastOut, savePos = this.pos;
       this.term = [];
-      this.depth++;
-      argv.forEach((a, i) => (this.vars[String(i)] = a));
-      this.vars['#'] = String(argv.length - 1);
-      try {
-        for (const l of text.split('\n')) {
-          if (!l.trim() || l.trim().startsWith('#')) continue;
-          if (/^\s*exit(\s|$)/.test(l)) { const m = l.match(/exit\s+(\d+)/); this.last = m ? +m[1] : this.last; break; }
-          this.exec(l);
-        }
-      } finally {
-        this.depth--;
+      this.depth++; this.scriptDepth++;
+      this.setPos(argv);
+      const piped = stdin !== null && stdin !== undefined;
+      if (piped) { const a = String(stdin).split('\n'); if (a[a.length - 1] === '') a.pop(); this.inbuf.push(a); }
+      try { this.exec(text.replace(/^#!.*(\n|$)/, '')); }
+      catch (e) { if (!e || (e.flowSig !== 'exit' && e.flowSig !== 'return')) throw e; if (typeof e.code === 'number') this.last = e.code; }
+      finally {
+        this.depth--; this.scriptDepth--;
+        if (piped) this.inbuf.pop();
         const produced = this.term;
         this.term = saveTerm; this.lastOut = saveOut;
-        for (let i = 0; i < 10; i++) delete this.vars[String(i)];
-        delete this.vars['#'];
-        Object.keys(saveVars).forEach((k) => { if (this.vars[k] === undefined) this.vars[k] = saveVars[k]; });
+        if (!sourced) { Object.keys(this.vars).forEach((k) => { if (!(k in saveVars)) delete this.vars[k]; }); Object.assign(this.vars, saveVars); }
+        this.setPos(savePos);
         produced.forEach((c) => o.push([c.err ? 2 : 1, c.s]));
       }
       return this.last;
@@ -531,5 +553,5 @@
 
   K.U_DIM = '\x1b[2m'; K.U_R = '\x1b[0m';
   K.Shell = Shell;
-  K.tokenize = tokenize; K.parse = parse;
+  K.tokenize = tokenize; K.parse = parse; K.matchParen = matchParen; K.ShellSyntax = ShellSyntax;
 })(globalThis);

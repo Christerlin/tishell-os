@@ -246,6 +246,7 @@
 
   function promptAnsi() {
     const p = sh.prompt();
+    if (p.cont) return '> ';
     return `${U.C.exe}${p.user}@${p.host}${U.C.r}:${U.C.dir}${p.path}${U.C.r}${p.sym} `;
   }
   function renderPrompt() {
@@ -353,7 +354,8 @@
     let reset = false;
     r.actions.forEach((a) => { if (a.type !== 'clear' && doAction(a)) reset = true; });
     if (reset) return;
-    afterCommand(line);
+    if (sh.pending !== null) { renderPrompt(); return; }
+    afterCommand(sh.lastLine);
   }
 
   function setLine(v) { cmd.value = v; cmd.setSelectionRange(v.length, v.length); }
@@ -383,6 +385,7 @@
 
   function interrupt() {
     print(promptAnsi() + cmd.value + '^C\n');
+    sh.pending = null;
     cmd.value = ''; histIdx = -1; draft = '';
   }
 

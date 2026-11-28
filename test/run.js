@@ -6,7 +6,7 @@ const path = require('path');
 const vm = require('vm');
 
 const root = path.join(__dirname, '..');
-const SCRIPTS = ['js/util', 'js/commands', 'js/textutils', 'js/sysadmin', 'js/vfs', 'js/shell', 'js/i18n', 'js/challenges', 'challenges/baz', 'challenges/reseau', 'challenges/admin', 'js/online'];
+const SCRIPTS = ['js/util', 'js/commands', 'js/textutils', 'js/sysadmin', 'js/vfs', 'js/shell', 'js/flow', 'js/i18n', 'js/challenges', 'challenges/baz', 'challenges/reseau', 'challenges/admin', 'js/online'];
 
 function boot(lang, opts) {
   const ctx = vm.createContext({ console, TextEncoder, TextDecoder, btoa, atob });
@@ -533,6 +533,61 @@ for (const lang of ['fr', 'kr']) {
   let err = null;
   try { blocks.slice(0, -1).forEach((b) => vm.runInContext(b.replace(/<\\\/script/g, '</script'), ctx)); } catch (e) { err = e; }
   ok(!err && Object.keys(ctx.TiShell.commands).length > 70 && ctx.TiShell.packs[0].missions.length === 20, 'build: motè a mache apati fichye inik la', err && err.message);
+}
+
+/* ---------------- Scripts bash : if, for, while, case, fonctions ---------------- */
+{
+  const s = session();
+  const K = s.K;
+  s.eq('for i in 1 2 3; do echo "tour $i"; done', 'tour 1\ntour 2\ntour 3\n', 0);
+  s.eq('for i in {1..4}; do echo -n $i; done; echo', '1234\n');
+  s.eq('echo a{1,2}b f{3..1}', 'a1b a2b f3 f2 f1\n');
+  s.eq('if [ -d Documents ]; then echo oui; else echo non; fi', 'oui\n');
+  s.eq('if [ -f nope ]; then echo a; elif [ 3 -gt 2 ]; then echo b; else echo c; fi', 'b\n');
+  s.eq('if grep -q root /etc/passwd; then echo trouve; fi', 'trouve\n');
+  s.eq('i=1; while [ $i -le 3 ]; do echo $i; i=$((i+1)); done', '1\n2\n3\n');
+  s.eq('n=0; until [ $n -ge 2 ]; do ((n++)); done; echo $n', '2\n');
+  s.eq('let k=5*2; ((k+=1)); echo $k', '11\n');
+  s.eq('case start in st*) echo S ;; stop|halt) echo H ;; *) echo D ;; esac', 'S\n');
+  s.eq('x=zzz; case $x in a) echo A;; *) echo def;; esac', 'def\n');
+  s.eq('salut() { echo "Bonjour $1 ($#)"; return 3; }; salut Ana Bob; echo $?', 'Bonjour Ana (2)\n3\n');
+  s.eq('while read l; do echo "> $l"; done < /etc/hostname', '> tishell\n');
+  s.eq('head -2 /etc/passwd | cut -d: -f1 | while read u; do echo "u=$u"; done', 'u=root\nu=etidyan\n');
+  s.eq('for u in $(head -2 /etc/passwd | cut -d: -f1); do echo $u; done > /tmp/o.txt; cat /tmp/o.txt', 'root\netidyan\n');
+  s.eq('for i in 1 2 3 4; do [ $i = 2 ] && continue; [ $i = 4 ] && break; echo $i; done', '1\n3\n');
+  s.eq('while true; do :; done; echo apre', /^tishell: boucle arrêtée après 20000 tours/, 130);
+  // Bloc tapé sur plusieurs lignes : invite `>` jusqu'à `done`
+  s.run('for i in a b');
+  ok(s.sh.pending !== null && s.sh.prompt().cont, 'bloc ouvert: le shell attend la suite');
+  s.run('do echo $i');
+  s.eq('done', 'a\nb\n', 0);
+  ok(s.sh.pending === null, 'bloc fermé');
+  s.eq('fi', "bash: syntax error near unexpected token `fi'\n", 2);
+  s.eq('echo for if done', 'for if done\n');
+  // test / [ ]
+  s.eq('[ 1 -eq 1 ] && echo ok; [ a = b ] || echo diff; [ -z "" ] && echo vide', 'ok\ndiff\nvide\n');
+  s.eq('[ $VIDE = x ]', 'bash: [: =: unary operator expected\n', 2);
+  s.eq('[ 1 -eq 1', "bash: [: missing `]'\n", 2);
+  s.eq('test -x /usr/bin/ls -a ! -d /etc/passwd; echo $?', '0\n');
+  s.eq('[ -r /etc/shadow ]; echo $?', '1\n');
+  s.eq('[ -L /nope ] || [ -s /etc/passwd ] && echo plein', 'plein\n');
+  s.eq('[[ abc == a* ]] && echo glob', 'glob\n');
+  s.eq('printf "%-5s|%03d|%.1f\\n" ab 7 2.55', 'ab   |007|2.5\n');
+  // read : question posée à l'utilisateur
+  const rep = ['Ana'];
+  K.ask = () => (rep.length ? rep.shift() : null);
+  s.eq('read -p "Nom : " nom; echo "Bonjour $nom"', 'Nom : Ana\nBonjour Ana\n');
+  s.eq('echo "a b c" > /tmp/l; read x y < /tmp/l; echo "$y"', 'b c\n');
+  // Scripts dans des fichiers
+  s.sh.fs.writeFile('/home/etidyan/s.sh', '#!/bin/bash\n# commentaire\nif [ $# -lt 1 ]; then\n  echo "usage: $0 nom"\n  exit 2\nfi\nfor a in "$@"; do\n  echo "arg $a"\ndone\necho fin\n', 'etidyan');
+  s.eq('bash s.sh; echo "code $?"', 'usage: s.sh nom\ncode 2\n');
+  s.eq('bash s.sh x "y z"; echo "code $?"', 'arg x\narg y z\nfin\ncode 0\n');
+  s.eq('./s.sh k', 'bash: ./s.sh: Permission denied\n', 126);
+  s.eq('chmod +x s.sh; ./s.sh k | wc -l', '2\n');
+  s.eq('echo "V=42; f() { echo fn; }" > lib.sh; source lib.sh; echo $V; f', '42\nfn\n');
+  s.sh.fs.writeFile('/home/etidyan/u.sh', 'n=0\nwhile read ligne; do\n  n=$((n+1))\ndone < /etc/passwd\necho "$n comptes"\n[ $n -gt 2 ] || exit 1\ncase $1 in\n  -v) echo verbeux ;;\n  *) echo normal ;;\nesac\n', 'etidyan');
+  s.eq('bash u.sh -v', /^\d+ comptes\nverbeux\n$/, 0);
+  s.eq('man if | head -1', /^IF\(1\)/);
 }
 
 console.log(`${fail ? '✘' : '✔'} ${pass} tès pase, ${fail} echwe`);
