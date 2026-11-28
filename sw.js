@@ -1,7 +1,7 @@
 /* TiShell OS — service worker: tout fichye yo nan kach, pou paj la mache san entènèt.
  * Chanje VERSION chak fwa yon fichye chanje, pou navigatè yo pran nouvo vèsyon an. */
 'use strict';
-const VERSION = 'tishell-os-v15';
+const VERSION = 'tishell-os-v16';
 const ASSETS = [
   './',
   'index.html',

@@ -86,7 +86,7 @@
   /* Sovgad ak demaraj                                                   */
   /* ================================================================== */
   function save() {
-    const ok = K.store.set(K.KEY, { v: 1, lang: K.i18n.lang, fs: sh.fs.dump(), sh: sessions[0].sh.serialize(), game: game.serialize() });
+    const ok = K.store.set(K.KEY, { v: 1, lang: K.i18n.lang, fs: sh.fs.dump(), sh: sessions[0].sh.serialize(), tabs: tabsState(), game: game.serialize() });
     if (!ok && storageOk) { storageOk = false; print(U.C.yel + t('storage_off') + U.C.r + '\n'); }
   }
 
@@ -143,10 +143,16 @@
   function toggleApp(app) {
     if (app === 'terminal') app = cur.win;
     if (isOpen(app) && wins[app].classList.contains('active') && app !== 'editor') closeApp(app);
+    else if (isTerm(app)) openTerms(app);
     else openApp(app);
   }
+  // Ouvre le terminal demandé, et avec lui les autres fenêtres de terminal qui étaient rangées
+  function openTerms(app) {
+    termKeys().forEach((k) => { if (k !== app && !isOpen(k)) openApp(k); });
+    openApp(app);
+  }
   // Lanceurs (panneau du haut et menu Applications)
-  function launch(app) { if (app === 'editor') { if (isOpen('editor')) openApp('editor'); else openEditor({ path: null }); } else openApp(app === 'terminal' ? cur.win : app); }
+  function launch(app) { if (app === 'editor') { if (isOpen('editor')) openApp('editor'); else openEditor({ path: null }); } else if (app === 'terminal') openTerms(cur.win); else openApp(app); }
 
   function focusWin(w) {
     Object.keys(wins).forEach((a) => wins[a].classList.toggle('active', wins[a] === w));
@@ -264,13 +270,12 @@
     });
   }
 
-  function newShell() {
+  function newShell(st) {
     if (!sessions.length) return core;
     const first = sessions[0].sh;
-    const s = new K.Shell(core.fs, {
+    const s = new K.Shell(core.fs, Object.assign({ history: first.history.slice(), aliases: Object.assign({}, first.aliases) }, st, {
       accounts: JSON.parse(JSON.stringify({ users: K.USERS, gids: K.GIDS })), services: core.services, sys: core.sys, pkgs: core.pkgs, umask: core.umask,
-      history: first.history.slice(), aliases: Object.assign({}, first.aliases),
-    });
+    }));
     SHARED.forEach((k) => Object.defineProperty(s, k, { get() { return core[k]; }, set(v) { core[k] = v; }, enumerable: true, configurable: true }));
     return s;
   }
@@ -287,10 +292,10 @@
     return key;
   }
 
-  function addSession(key) {
+  function addSession(key, st) {
     if (sessions.length >= MAX_SESSIONS) return null;
     const w = wins[key];
-    const s = { win: key, sh: newShell(), histIdx: -1, draft: '', greeted: sessions.length > 0 };
+    const s = { win: key, sh: newShell(st), histIdx: -1, draft: '', greeted: sessions.length > 0 };
     s.pane = el('main', 'term');
     s.out = el('div', 'out');
     s.out.setAttribute('role', 'log'); s.out.setAttribute('aria-live', 'polite');
@@ -332,12 +337,13 @@
     scrollDown();
   }
 
-  function openTab(key) { const s = addSession(key); if (s) cmd.focus({ preventScroll: true }); }
+  function openTab(key) { const s = addSession(key); if (s) { cmd.focus({ preventScroll: true }); save(); } }
   function openWin() {
     if (sessions.length >= MAX_SESSIONS) return;
     const key = newTermWin();
     addSession(key);
     openApp(key);
+    save();
   }
 
   // Ferme un onglet. Le dernier terminal ne se détruit pas : sa fenêtre est seulement rangée.
@@ -366,6 +372,41 @@
     sessions.filter((x) => x.win === key).forEach(closeSession);
   }
   K.canExit = () => sessions.length > 1;   // `exit` ferme l'onglet, sauf s'il ne reste que lui
+
+  // Sauvegarde des onglets : ce qui est propre à chaque shell, la fenêtre de chacun et l'onglet affiché.
+  // Le premier onglet est déjà dans `sh` (avec l'état du système) ; l'écran, lui, n'est pas gardé.
+  const OWN = ['user', 'userStack', 'cwd', 'oldpwd', 'env', 'vars', 'history', 'aliases'];
+  function tabsState() {
+    const ks = termKeys();
+    return {
+      cur: sessions.indexOf(cur),
+      list: sessions.map((x) => {
+        const all = x.sh.serialize(), o = { w: ks.indexOf(x.win), on: wins[x.win]._cur === x };
+        if (x !== sessions[0]) { o.sh = {}; OWN.forEach((k) => { o.sh[k] = all[k]; }); }
+        return o;
+      }),
+    };
+  }
+  function restoreTabs(tabs) {
+    if (!tabs || !Array.isArray(tabs.list) || tabs.list.length < 2) return;
+    const keys = {}, shown = {}, isDir = (p) => { const n = typeof p === 'string' && core.fs.get(p); return !!n && n.t === 'd'; };
+    keys[tabs.list[0].w] = sessions[0].win;
+    if (tabs.list[0].on) shown[sessions[0].win] = sessions[0];
+    tabs.list.slice(1).forEach((o) => {
+      try {
+        const st = o.sh && typeof o.sh === 'object' ? o.sh : {};
+        // Un compte ou un dossier supprimé depuis : l'onglet repart comme un terminal neuf
+        if (!K.USERS[st.user] || (st.userStack || []).some((u) => !K.USERS[u.user])) { delete st.user; delete st.userStack; delete st.env; delete st.cwd; delete st.oldpwd; }
+        if (!isDir(st.cwd)) { delete st.cwd; delete st.oldpwd; }
+        else if (!isDir(st.oldpwd)) st.oldpwd = st.cwd;
+        if (!keys[o.w]) keys[o.w] = newTermWin();
+        const x = addSession(keys[o.w], st);
+        if (x && o.on) shown[x.win] = x;
+      } catch (e) { if (G.console) G.console.error('TiShell: onglet sa a pa t ka tounen', e); }
+    });
+    termKeys().forEach((k) => { if (!sessions.some((x) => x.win === k)) { wins[k].remove(); delete wins[k]; } else if (shown[k]) use(shown[k]); });
+    use(sessions[tabs.cur] || sessions[0]);
+  }
 
   function resetSessions() {
     termKeys().forEach((k) => { wins[k].remove(); delete wins[k]; });
@@ -651,7 +692,7 @@
     const s = tab && sessions.find((x) => x.tab === tab);
     if (!s) return;
     if (e.target.closest('.tab-x')) closeSession(s);
-    else { use(s); cmd.focus({ preventScroll: true }); }
+    else { use(s); cmd.focus({ preventScroll: true }); save(); }
   });
 
   // Clic droit dans le terminal (ordinateur) : copier, coller, nouvel onglet, nouvelle fenêtre
@@ -1162,6 +1203,7 @@
   /* ================================================================== */
   boot(false);
   resetSessions();
+  restoreTabs((K.store.get(K.KEY) || {}).tabs);
   // Fon ekran: «TiShell OS» an ASCII
   (function () { const B = K.banner(999); $('wall-art').textContent = B.art.join('\n'); $('wall-credit').textContent = B.credit.trim(); })();
   renderStatic();
