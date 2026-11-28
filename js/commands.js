@@ -1368,6 +1368,7 @@
       ctx.out('logout\n');
       return 0;
     }
+    if (K.canExit && K.canExit()) { ctx.out('exit\n'); ctx.action({ type: 'exit' }); return 0; }   // un autre onglet reste ouvert : celui-ci se ferme
     ctx.err(dim(tr(T.noexit)));
     return 0;
   };

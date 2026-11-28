@@ -92,23 +92,21 @@
       <div id="ctx" role="menu" hidden></div>
 
       <!-- Tèminal -->
-      <section class="win" data-app="terminal" hidden aria-labelledby="t-terminal">
+      <section class="win" data-app="terminal" hidden>
         <div class="win-bar">
           <svg class="win-ico"><use href="#i-terminal"/></svg>
-          <span class="win-title" id="t-terminal"></span>
+          <span class="win-title"></span>
           <button type="button" class="win-btn" data-act="max" data-i18n-label="win_max">▢</button>
           <button type="button" class="win-btn win-close" data-act="close" data-i18n-label="win_close">✕</button>
         </div>
+        <div class="tabs">
+          <div class="tab-list" role="tablist"></div>
+          <button type="button" class="tab-btn" data-tact="tab" data-i18n-label="t_newtab">+</button>
+          <button type="button" class="tab-btn tab-win" data-tact="win" data-i18n-label="t_newwin">⧉</button>
+        </div>
         <div class="win-body term-body">
-          <main id="term">
-            <div id="out" role="log" aria-live="polite"></div>
-            <form id="line" autocomplete="off">
-              <label id="ps1" for="cmd"></label>
-              <input id="cmd" type="text" inputmode="text" autocapitalize="off" autocorrect="off" autocomplete="off"
-                     spellcheck="false" enterkeyhint="send">
-            </form>
-          </main>
-          <nav id="keys" aria-label="Touches">
+          <div class="panes"></div>
+          <nav class="keys" aria-label="Touches">
             <button type="button" data-k="tab">Tab</button>
             <button type="button" data-k="up" aria-label="↑">↑</button>
             <button type="button" data-k="down" aria-label="↓">↓</button>

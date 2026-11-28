@@ -125,7 +125,7 @@ button.tb-ico:hover { background: rgba(255, 255, 255, .12); }
 .btn-accent { background: var(--accent); border-color: var(--accent); color: #0b0b0d; font-weight: 600; }
 .btn-danger { border-color: #7a2f3a; color: #ff9aa3; }
 .btn-danger:hover { border-color: var(--accent-2); }
-:is(.btn, .win-btn, .tb-menu, button.tb-ico, .task, .tb-lang, #dock button, #keys button, .f-row, .m-item, #toast, #m-flag-in, #ed-name, #f-hidden):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+:is(.btn, .win-btn, .tab, .tab-x, .tab-btn, .tb-menu, button.tb-ico, .task, .tb-lang, #dock button, .keys button, .f-row, .m-item, #toast, #m-flag-in, #ed-name, #f-hidden):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* ---------- Biwo ---------- */
 #desk { position: relative; overflow: hidden; }
@@ -216,21 +216,54 @@ button.tb-ico:hover { background: rgba(255, 255, 255, .12); }
 
 /* ---------- Tèminal ---------- */
 .term-body { display: flex; flex-direction: column; overflow: hidden; background: var(--glass-dark); }
-#term {
+.panes { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.term {
   flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
   padding: 10px 12px 16px;
   font-family: var(--mono); font-size: var(--fs); line-height: 1.45;
   cursor: text; scrollbar-color: var(--line) transparent;
 }
-#out { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; tab-size: 8; }
-#line { display: flex; align-items: baseline; margin: 0; }
-#ps1 { white-space: pre; flex: none; }
-#cmd {
+.term[hidden] { display: none; }
+.out { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; tab-size: 8; }
+.line { display: flex; align-items: baseline; margin: 0; position: relative; }
+.ps1 { white-space: pre; flex: none; }
+.mirror { display: none; }
+.cmd {
   flex: 1; min-width: 4ch;
   font: inherit; color: var(--text); caret-color: var(--accent);
   background: transparent; border: 0; padding: 0; margin: 0; border-radius: 2px;
 }
-#cmd:focus, #cmd:focus-visible { outline: none; } /* kisè a sifi, tankou nan yon vrè tèminal */
+.cmd:focus, .cmd:focus-visible { outline: none; } /* kisè a sifi, tankou nan yon vrè tèminal */
+/* Òdinatè (sourit): liy lan parèt tankou nan yon vrè tèminal. Kisè a se yon blòk, klike pa deplase l,
+   yon kòmand long kontinye sou liy anba a. Vrè <input> la la toujou, envizib, pou klavye a. */
+.tty .line { display: block; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.tty .mirror { display: inline; }
+.tty .cmd { position: absolute; left: 0; bottom: 0; width: 100%; opacity: 0; pointer-events: none; }
+.cur { outline: 1px solid var(--text); outline-offset: -1px; }
+.term.focus .cur { outline: 0; background: var(--text); color: #0b0b0d; animation: blink 1.1s steps(1) infinite; }
+.sel { background: rgba(255, 255, 255, .28); }
+@keyframes blink { 50% { background: transparent; color: inherit; } }
+@media (prefers-reduced-motion: reduce) { .term.focus .cur { animation: none; } }
+
+/* Onglet tèminal yo */
+.tabs { flex: none; display: flex; align-items: stretch; gap: 2px; padding: 3px 6px 0; background: rgba(0, 0, 0, .28); border-bottom: 1px solid var(--line); user-select: none; -webkit-user-select: none; }
+.tab-list { flex: 0 1 auto; min-width: 0; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.tab-list::-webkit-scrollbar { display: none; }
+.tab {
+  flex: 0 1 190px; min-width: 70px; display: flex; align-items: center; gap: 4px; padding: 0 2px 0 10px; height: 26px;
+  font: inherit; font-size: 12px; color: var(--muted);
+  background: rgba(255, 255, 255, .05); border: 0; border-radius: 6px 6px 0 0; cursor: pointer;
+}
+.tab.on { background: var(--glass-dark); color: var(--text); }
+.tab-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.tab-x, .tab-btn {
+  flex: none; width: 24px; height: 24px; padding: 0;
+  font: inherit; font-size: 13px; line-height: 1; color: var(--muted);
+  background: transparent; border: 0; border-radius: 5px; cursor: pointer;
+}
+.tab-x { width: 20px; height: 20px; font-size: 11px; }
+.tab-x:hover, .tab-btn:hover { background: var(--bg-3); color: var(--text); }
+.tab-only .tab-x { display: none; }
 
 /* Koulè ANSI */
 .b { font-weight: 700; }
@@ -238,19 +271,19 @@ button.tb-ico:hover { background: rgba(255, 255, 255, .12); }
 .c-k { color: #5c6687; } .c-r { color: var(--accent-2); } .c-g { color: var(--ok); } .c-y { color: var(--warn); }
 .c-b { color: #8fb4ff; } .c-m { color: #c79bff; } .c-c { color: #58d1e0; } .c-w { color: #fff; }
 
-#keys {
+.keys {
   flex: none; display: none; gap: 6px; padding: 6px 8px;
   background: rgba(12, 12, 14, .6); border-top: 1px solid var(--line);
   overflow-x: auto; scrollbar-width: none;
 }
-#keys::-webkit-scrollbar { display: none; }
-#keys button {
+.keys::-webkit-scrollbar { display: none; }
+.keys button {
   flex: none; min-width: 42px; height: 40px; padding: 0 10px;
   font-family: var(--mono); font-size: 15px; color: var(--text);
   background: var(--bg-3); border: 1px solid var(--line); border-radius: 7px;
   touch-action: manipulation; -webkit-user-select: none; user-select: none;
 }
-#keys button:active { background: var(--accent); color: #0b0b0d; }
+.keys button:active { background: var(--accent); color: #0b0b0d; }
 
 /* ---------- Fichye ---------- */
 .files-body { display: flex; flex-direction: column; overflow: hidden; }
@@ -404,9 +437,10 @@ kbd { font-family: var(--mono); background: var(--text); color: var(--bg); borde
     min-width: 0; border-radius: 0; border-width: 0; resize: none;
   }
   .win-bar { cursor: default; padding: 8px 8px 8px 12px; }
-  .win-btn[data-act="max"] { display: none; }
+  .win-btn[data-act="max"], .tab-win { display: none; }
+  .tab, .tab-btn { height: 32px; } .tab-btn { width: 36px; } .tab-x { width: 30px; height: 28px; }
   .win-btn { width: 40px; height: 34px; font-size: 16px; }
-  #keys { display: flex; }
+  .keys { display: flex; }
   .tb-wide, .tb-menu-label, .tb-date { display: none !important; }
   #dock { margin-top: 3px; padding: 4px 8px; gap: 4px; }
   #dock button { width: 48px; height: 46px; }
@@ -415,6 +449,6 @@ kbd { font-family: var(--mono); background: var(--text); color: var(--bg); borde
   /* Sou telefòn: fenèt plen ekran, san flou (pi lejè pou vye aparèy) */
   .win, .win[data-app] { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(14, 14, 16, .98); }
 }
-@media (max-width: 380px) { :root { --fs: 13px; } #term { padding: 8px 9px 14px; } }
-@media (pointer: coarse) { #keys { display: flex; } }
+@media (max-width: 380px) { :root { --fs: 13px; } .term { padding: 8px 9px 14px; } }
+@media (pointer: coarse) { .keys { display: flex; } }
 @media (prefers-reduced-motion: reduce) { #dock button { transition: none; } #dock button:hover { transform: none; } }

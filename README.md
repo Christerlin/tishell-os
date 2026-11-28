@@ -49,6 +49,8 @@ vrè fichye w yo, e pa gen anyen pou «enstale». Tout sa w fè rete andedan paj
 - **Mesaj erè yo se vrè mesaj GNU/bash yo, an angle**, pou etidyan an rekonèt yo sou yon vrè Linux.
 - **Yon sistèm fichye ak pèmisyon Unix**: pwopriyetè, gwoup, `rwx`, `root`, `Permission denied`.
 - **Aplikasyon Fichiers**, ki montre menm dosye ak tèminal la.
+- **Plizyè tèminal**: onglet (bouton `+`) ak fenèt (bouton `⧉`). Chak onglet gen dosye kouran pa l, istorik pa l ak varyab pa l; yo tout pataje menm fichye yo ak menm sistèm nan. `exit` fèmen onglet la.
+  Sou òdinatè, liy kòmand lan konpòte l tankou nan yon vrè tèminal: kisè blòk, `Ctrl+Shift+C` pou kopye, `Ctrl+Shift+V` pou kole, klik dwat pou meni an.
 - **88 misyon** sou 17 nivo: baz yo, rezo a, dwa, gwoup, itilizatè, pwosesis, zouti avanse, script bash, dwa avanse, jounal, epi disk, konfigirasyon sèvis ak sovgad. Yo tout gen endis.
   Chak misyon gen yon non kòd ak yon ikon.
   Misyon yo se yon aplikasyon apa: yo pa kòmanse toutotan etidyan an pa mande sa.
@@ -180,6 +182,8 @@ de ton appareil, ne touche pas à tes vrais fichiers, et il n'y a rien à « ins
 - **Un bureau Linux** : panneau en haut, dock en bas, fenêtres déplaçables, et un dossier `~/Bureau` affiché sur le bureau.
 - **Un terminal** avec plus de 210 commandes (`ls`, `cd`, `cat`, `grep`, `find`, `chmod`, `sudo`, `nano`, `apt`, `sed`, `awk`, `tar`…),
   les pipes, les redirections, `$(...)`, les tâches de fond (`&`), les jokers, les variables, les alias, l'historique et la complétion par Tab.
+- **Plusieurs terminaux** : onglets (bouton `+`) et fenêtres (bouton `⧉`). Chaque onglet a son dossier courant, son historique et ses variables ; tous partagent les mêmes fichiers et le même système. `exit` ferme l'onglet.
+  Sur ordinateur, la ligne de commande se comporte comme dans un vrai terminal : curseur bloc, `Ctrl+Shift+C` pour copier, `Ctrl+Shift+V` pour coller, clic droit pour le menu.
 - **Les scripts bash** : `if`, `for`, `while`, `case`, fonctions, `test`, `read`, `$1`, `$@`. Un bloc peut s'écrire sur plusieurs lignes dans le terminal.
 - **Les droits avancés et les journaux** : ACL (`setfacl`, `getfacl`), SUID/SGID, `/etc/sudoers` et `visudo`, `chage`, `journalctl`, `/var/log`, `who`, `last`, `logrotate`.
 - **Les disques et le stockage** : deux disques vides pour s'exercer (`/dev/sdb`, `/dev/sdc`), `fdisk`, `parted`, `mkfs`, `mount`, `/etc/fstab`, swap, quotas, LVM (`pvcreate`, `vgcreate`, `lvcreate`, `lvextend`), `dd`.

@@ -8,13 +8,17 @@
   const t = (k, v) => K.i18n.t(k, v);
   const L = (o) => K.i18n.L(o);
 
-  const desk = $('desk'), term = $('term'), out = $('out'), cmd = $('cmd'), ps1 = $('ps1');
+  const desk = $('desk');
+  // Tèminal aktif la: chak onglet se yon sesyon, ak pwòp shell li ak pwòp ekran li
+  let term, out, cmd, ps1, cur = null, core = null;
+  const sessions = [];
+  // Òdinatè ak sourit: liy kòmand lan konpòte l tankou nan yon vrè tèminal (kisè blòk, klike pa deplase l)
+  const tty = !!G.matchMedia && G.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  if (tty) D.documentElement.classList.add('tty');
   const MAX_NODES = 6000;
 
   let sh, game;
-  let histIdx = -1, draft = '';
   let storageOk = true;
-  let termGreeted = false;
 
   const mobile = () => !!G.matchMedia && G.matchMedia('(max-width: 820px)').matches;
 
@@ -82,7 +86,7 @@
   /* Sovgad ak demaraj                                                   */
   /* ================================================================== */
   function save() {
-    const ok = K.store.set(K.KEY, { v: 1, lang: K.i18n.lang, fs: sh.fs.dump(), sh: sh.serialize(), game: game.serialize() });
+    const ok = K.store.set(K.KEY, { v: 1, lang: K.i18n.lang, fs: sh.fs.dump(), sh: sessions[0].sh.serialize(), game: game.serialize() });
     if (!ok && storageOk) { storageOk = false; print(U.C.yel + t('storage_off') + U.C.r + '\n'); }
   }
 
@@ -117,8 +121,9 @@
   function renderDock() {
     D.querySelectorAll('#dock button').forEach((b) => {
       const app = b.getAttribute('data-app');
-      b.classList.toggle('open', isOpen(app));
-      b.classList.toggle('active', isOpen(app) && wins[app].classList.contains('active'));
+      const ks = app === 'terminal' ? termKeys() : [app];
+      b.classList.toggle('open', ks.some(isOpen));
+      b.classList.toggle('active', ks.some((k) => isOpen(k) && wins[k].classList.contains('active')));
       if (app === 'editor') b.hidden = !isOpen(app);
     });
     // Liste des fenêtres ouvertes dans le panneau du haut (ordinateur)
@@ -128,23 +133,25 @@
       const b = el('button', 'task' + (wins[app].classList.contains('active') ? ' active' : ''));
       b.type = 'button';
       b.setAttribute('data-app', app);
-      b.appendChild(svgUse('i-' + app));
-      b.appendChild(el('span', '', app === 'terminal' ? $('t-terminal').textContent || t('app_terminal') : app === 'editor' ? $('t-editor').textContent : t('app_' + app)));
+      b.appendChild(svgUse('i-' + (isTerm(app) ? 'terminal' : app)));
+      b.appendChild(el('span', '', isTerm(app) ? wins[app].querySelector('.win-title').textContent || t('app_terminal') : app === 'editor' ? $('t-editor').textContent : t('app_' + app)));
       tasks.appendChild(b);
     });
   }
 
   // Clic sur un bouton d'application (barre du bas ou liste des fenêtres) : ouvrir, mettre devant, ou réduire
   function toggleApp(app) {
+    if (app === 'terminal') app = cur.win;
     if (isOpen(app) && wins[app].classList.contains('active') && app !== 'editor') closeApp(app);
     else openApp(app);
   }
   // Lanceurs (panneau du haut et menu Applications)
-  function launch(app) { if (app === 'editor') { if (isOpen('editor')) openApp('editor'); else openEditor({ path: null }); } else openApp(app); }
+  function launch(app) { if (app === 'editor') { if (isOpen('editor')) openApp('editor'); else openEditor({ path: null }); } else openApp(app === 'terminal' ? cur.win : app); }
 
   function focusWin(w) {
     Object.keys(wins).forEach((a) => wins[a].classList.toggle('active', wins[a] === w));
     if (w) w.style.zIndex = String(++zTop);
+    if (w && w._cur && w._cur !== cur) use(w._cur);
     renderDock();
   }
 
@@ -167,7 +174,8 @@
       w.style.top = Math.max(0, Math.min(r.top - pr.top, pr.height - r.height)) + 'px';
     }
     focusWin(w);
-    if (onOpen[app]) onOpen[app](first);
+    const fn = onOpen[isTerm(app) ? 'terminal' : app];
+    if (fn) fn(first);
   }
 
   function closeApp(app) {
@@ -223,8 +231,9 @@
     const b = e.target.closest('.win-btn');
     if (!b) return;
     const w = b.closest('.win'), app = w.getAttribute('data-app');
-    if (b.getAttribute('data-act') === 'max') { w.classList.toggle('max'); if (app === 'terminal') updateCols(); }
+    if (b.getAttribute('data-act') === 'max') { w.classList.toggle('max'); if (isTerm(app)) updateCols(); }
     else if (app === 'editor') closeEditor();
+    else if (isTerm(app)) closeTermWin(app);
     else closeApp(app);
   });
   desk.addEventListener('dblclick', (e) => {
@@ -233,14 +242,159 @@
   });
 
   /* ================================================================== */
+  /* Sesyon tèminal: onglet ak fenèt                                     */
+  /* ================================================================== */
+  // Chak onglet gen pwòp shell li (dosye kouran, istorik, varyab), men tout pataje menm sistèm nan:
+  // fichye, kont, sèvis, disk, rezo. Pwopriyete sa yo voye sou premye shell la (`core`).
+  const SHARED = ['accounts', 'services', 'sys', 'pkgs', 'procs', 'pidSeq', 'host', 'fw', 'game', 'umask'];
+  const MAX_SESSIONS = 8;
+  const termTpl = wins.terminal, termHome = termTpl.parentNode;
+  termTpl.remove();
+  delete wins.terminal;
+  const isTerm = (app) => app.indexOf('terminal') === 0;
+  const termKeys = () => Object.keys(wins).filter(isTerm);
+  const termActive = () => !!cur && isOpen(cur.win) && wins[cur.win].classList.contains('active');
+  const sessOf = (node) => { const p = node && node.closest && node.closest('.term'); return p ? sessions.find((s) => s.pane === p) : null; };
+  let winSeq = 0;
+
+  function localize(root) {
+    root.querySelectorAll('[data-i18n-label]').forEach((e) => {
+      const s = t(e.getAttribute('data-i18n-label'));
+      e.setAttribute('aria-label', s); e.title = s;
+    });
+  }
+
+  function newShell() {
+    if (!sessions.length) return core;
+    const first = sessions[0].sh;
+    const s = new K.Shell(core.fs, {
+      accounts: JSON.parse(JSON.stringify({ users: K.USERS, gids: K.GIDS })), services: core.services, sys: core.sys, pkgs: core.pkgs, umask: core.umask,
+      history: first.history.slice(), aliases: Object.assign({}, first.aliases),
+    });
+    SHARED.forEach((k) => Object.defineProperty(s, k, { get() { return core[k]; }, set(v) { core[k] = v; }, enumerable: true, configurable: true }));
+    return s;
+  }
+
+  function newTermWin() {
+    const w = termTpl.cloneNode(true);
+    const key = winSeq++ ? 'terminal-' + winSeq : 'terminal';
+    w.setAttribute('data-app', key);
+    w.setAttribute('aria-label', t('app_terminal'));
+    termHome.appendChild(w);
+    wins[key] = w;
+    localize(w);
+    if (G.ResizeObserver) new G.ResizeObserver(() => updateCols()).observe(w);
+    return key;
+  }
+
+  function addSession(key) {
+    if (sessions.length >= MAX_SESSIONS) return null;
+    const w = wins[key];
+    const s = { win: key, sh: newShell(), histIdx: -1, draft: '', greeted: sessions.length > 0 };
+    s.pane = el('main', 'term');
+    s.out = el('div', 'out');
+    s.out.setAttribute('role', 'log'); s.out.setAttribute('aria-live', 'polite');
+    const form = el('form', 'line');
+    form.setAttribute('autocomplete', 'off');
+    s.ps1 = el('span', 'ps1');
+    s.mirror = el('span', 'mirror');
+    s.mirror.setAttribute('aria-hidden', 'true');
+    s.cmd = el('input', 'cmd');
+    const attrs = { type: 'text', inputmode: 'text', autocapitalize: 'off', autocorrect: 'off', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'send', 'aria-label': t('cmd_label') };
+    Object.keys(attrs).forEach((k) => s.cmd.setAttribute(k, attrs[k]));
+    form.appendChild(s.ps1); form.appendChild(s.mirror); form.appendChild(s.cmd);
+    s.pane.appendChild(s.out); s.pane.appendChild(form);
+    w.querySelector('.panes').appendChild(s.pane);
+    s.tab = el('div', 'tab');
+    s.tab.setAttribute('role', 'tab'); s.tab.tabIndex = 0;
+    s.tabName = el('span', 'tab-name');
+    s.tabX = el('button', 'tab-x', '✕');
+    s.tabX.type = 'button'; s.tabX.setAttribute('aria-label', t('t_closetab'));
+    s.tab.appendChild(s.tabName); s.tab.appendChild(s.tabX);
+    w.querySelector('.tab-list').appendChild(s.tab);
+    sessions.push(s);
+    use(s);
+    return s;
+  }
+
+  // Rend une session courante : les commandes, l'éditeur, les fichiers et les missions travaillent avec son shell
+  function use(s) {
+    cur = s; sh = s.sh; term = s.pane; out = s.out; cmd = s.cmd; ps1 = s.ps1;
+    if (game) game.sh = sh;
+    wins[s.win]._cur = s;
+    sessions.forEach((x) => {
+      if (x.win === s.win) { x.pane.hidden = x !== s; x.tab.classList.toggle('on', x === s); x.tab.setAttribute('aria-selected', String(x === s)); }
+    });
+    termKeys().forEach((k) => wins[k].classList.toggle('tab-only', sessions.length < 2));
+    renderPrompt();
+    updateCols();
+    syncLine();
+    scrollDown();
+  }
+
+  function openTab(key) { const s = addSession(key); if (s) cmd.focus({ preventScroll: true }); }
+  function openWin() {
+    if (sessions.length >= MAX_SESSIONS) return;
+    const key = newTermWin();
+    addSession(key);
+    openApp(key);
+  }
+
+  // Ferme un onglet. Le dernier terminal ne se détruit pas : sa fenêtre est seulement rangée.
+  function closeSession(s) {
+    if (sessions.length < 2) { closeApp(s.win); return; }
+    const key = s.win, w = wins[key];
+    const before = sessions.filter((x) => x.win === key), at = before.indexOf(s);
+    sessions.splice(sessions.indexOf(s), 1);
+    s.pane.remove(); s.tab.remove();
+    const same = before.filter((x) => x !== s);
+    if (same.length) use(w._cur === s ? same[Math.min(at, same.length - 1)] : w._cur);
+    else {
+      w.remove();
+      delete wins[key];
+      const byZ = (a, b) => (+wins[b].style.zIndex || 0) - (+wins[a].style.zIndex || 0);
+      const ks = termKeys().sort(byZ);
+      use(wins[ks.filter(isOpen)[0] || ks[0]]._cur);
+      const rest = Object.keys(wins).filter(isOpen).sort(byZ);
+      focusWin(rest.length ? wins[rest[0]] : null);
+    }
+    if (termActive()) cmd.focus({ preventScroll: true });
+    save();
+  }
+  function closeTermWin(key) {
+    if (termKeys().length < 2) { closeApp(key); return; }
+    sessions.filter((x) => x.win === key).forEach(closeSession);
+  }
+  K.canExit = () => sessions.length > 1;   // `exit` ferme l'onglet, sauf s'il ne reste que lui
+
+  function resetSessions() {
+    termKeys().forEach((k) => { wins[k].remove(); delete wins[k]; });
+    sessions.length = 0; winSeq = 0; core = sh;
+    addSession(newTermWin());
+  }
+
+  // Dessine la ligne de commande avec un curseur bloc, comme dans un vrai terminal (ordinateur seulement)
+  function syncLine() {
+    if (!tty || !cur) return;
+    const m = cur.mirror, v = cmd.value;
+    let a = cmd.selectionStart, b = cmd.selectionEnd;
+    if (a === null || a === undefined) a = b = v.length;
+    m.textContent = '';
+    m.appendChild(D.createTextNode(v.slice(0, a)));
+    if (a !== b) { m.appendChild(el('span', 'sel', v.slice(a, b))); m.appendChild(D.createTextNode(v.slice(b))); }
+    else { m.appendChild(el('span', 'cur', v.charAt(a) || ' ')); m.appendChild(D.createTextNode(v.slice(a + 1))); }
+  }
+
+  /* ================================================================== */
   /* Tèminal                                                             */
   /* ================================================================== */
   function scrollDown() { term.scrollTop = term.scrollHeight; }
-  function print(s) {
+  function print(s, o) {
     if (!s) return;
-    ansiInto(out, s);
-    while (out.childNodes.length > MAX_NODES) out.removeChild(out.firstChild);
-    scrollDown();
+    o = o || out;
+    ansiInto(o, s);
+    while (o.childNodes.length > MAX_NODES) o.removeChild(o.firstChild);
+    o.parentNode.scrollTop = o.parentNode.scrollHeight;
   }
   function clearScreen() { out.textContent = ''; }
 
@@ -257,12 +411,14 @@
     ansiInto(ps1, promptAnsi());
     const p = sh.prompt();
     const title = `${p.user}@${p.host}: ${p.path}`;
-    if ($('t-terminal').textContent !== title) { $('t-terminal').textContent = title; renderDock(); }
+    const wt = wins[cur.win].querySelector('.win-title');
+    cur.tabName.textContent = title;
+    if (wt.textContent !== title) { wt.textContent = title; renderDock(); }
   }
 
   // Largeur du terminal en caractères, pour les colonnes de `ls`
   function updateCols() {
-    if (!isOpen('terminal')) return;
+    if (!cur || !isOpen(cur.win)) return;
     const probe = el('span', '', 'MMMMMMMMMM');
     probe.style.visibility = 'hidden';
     out.appendChild(probe);
@@ -280,11 +436,11 @@
     print(C.dim + B.thin + C.r + '\n' + C.bold + B.credit + C.r + '\n' + C.dim + B.rule + C.r + '\n\n');
     const b = t('banner').split('\n');
     print(b[0] + '\n' + C.dim + b.slice(1).join('\n') + C.r + '\n\n');
-    termGreeted = true;
+    cur.greeted = true;
   }
 
   onOpen.terminal = function () {
-    if (!termGreeted) greet();
+    if (!cur.greeted) greet();
     renderPrompt();
     updateCols();
     scrollDown();
@@ -319,8 +475,7 @@
   function resetAll() {
     K.store.del(K.KEY); K.store.del(K.KEY_PACKS);
     boot(true);
-    clearScreen();
-    termGreeted = false;
+    resetSessions();
     fpath = null; selected = null; renaming = null;
     Object.keys(wins).forEach((a) => { wins[a].hidden = true; wins[a].classList.remove('active'); });
     ed = null;
@@ -334,13 +489,16 @@
       case 'clear': clearScreen(); break;
       case 'edit': openEditor(a); break;
       case 'lang': renderStatic(); break;
-      case 'reset': resetAll(); openApp('terminal'); return true;
-      case 'async':
+      case 'reset': resetAll(); openApp(cur.win); return true;
+      case 'exit': closeSession(cur); return true;
+      case 'async': {
+        const o = out;   // la réponse arrive plus tard : elle va dans l'onglet qui a lancé la commande
         Promise.resolve()
-          .then(() => a.run((s, isErr) => print((isErr ? U.C.red : '') + s + (isErr ? U.C.r : '') + '\n')))
-          .catch((e) => print(U.C.red + 'tishell: ' + ((e && e.message) || e) + U.C.r + '\n'))
+          .then(() => a.run((s, isErr) => print((isErr ? U.C.red : '') + s + (isErr ? U.C.r : '') + '\n', o)))
+          .catch((e) => print(U.C.red + 'tishell: ' + ((e && e.message) || e) + U.C.r + '\n', o))
           .then(refresh);
         break;
+      }
       default: break;
     }
     return false;
@@ -348,7 +506,7 @@
 
   function runLine(line) {
     print(promptAnsi() + line + '\n');
-    histIdx = -1; draft = '';
+    cur.histIdx = -1; cur.draft = '';
     updateCols();
     const r = sh.run(line);
     // « clear » passe avant l'affichage : une commande peut vider l'écran puis écrire (ex. `mission`)
@@ -361,13 +519,14 @@
     afterCommand(sh.lastLine);
   }
 
-  function setLine(v) { cmd.value = v; cmd.setSelectionRange(v.length, v.length); }
+  function setLine(v) { cmd.value = v; cmd.setSelectionRange(v.length, v.length); syncLine(); }
 
   function insertText(s) {
     const a = cmd.selectionStart === null ? cmd.value.length : cmd.selectionStart;
     const b = cmd.selectionEnd === null ? cmd.value.length : cmd.selectionEnd;
     cmd.value = cmd.value.slice(0, a) + s + cmd.value.slice(b);
     cmd.setSelectionRange(a + s.length, a + s.length);
+    syncLine();
   }
 
   function complete() {
@@ -376,71 +535,144 @@
     const r = sh.complete(before);
     if (r.line !== before) { cmd.value = r.line + after; cmd.setSelectionRange(r.line.length, r.line.length); }
     if (r.options && r.options.length > 1) print(promptAnsi() + cmd.value + '\n' + r.options.join('  ') + '\n');
+    syncLine();
   }
 
   function history(dir) {
     const h = sh.history;
     if (!h.length) return;
-    if (histIdx === -1) { if (dir > 0) return; draft = cmd.value; histIdx = h.length; }
-    histIdx = Math.max(0, Math.min(h.length, histIdx + dir));
-    if (histIdx === h.length) { histIdx = -1; setLine(draft); } else setLine(h[histIdx]);
+    if (cur.histIdx === -1) { if (dir > 0) return; cur.draft = cmd.value; cur.histIdx = h.length; }
+    cur.histIdx = Math.max(0, Math.min(h.length, cur.histIdx + dir));
+    if (cur.histIdx === h.length) { cur.histIdx = -1; setLine(cur.draft); } else setLine(h[cur.histIdx]);
   }
 
   function interrupt() {
     print(promptAnsi() + cmd.value + '^C\n');
     sh.pending = null;
-    cmd.value = ''; histIdx = -1; draft = '';
+    cmd.value = ''; cur.histIdx = -1; cur.draft = '';
+    syncLine();
   }
 
-  $('line').addEventListener('submit', (e) => {
+  desk.addEventListener('submit', (e) => {
+    if (!e.target.classList.contains('line')) return;
     e.preventDefault();
     const line = cmd.value;
     cmd.value = '';
+    syncLine();
     if (!line.trim()) { print(promptAnsi() + line + '\n'); return; }
     runLine(line);
   });
 
-  cmd.addEventListener('keydown', (e) => {
+  desk.addEventListener('keydown', (e) => {
+    if (e.target !== cmd) {
+      if (e.target.classList && e.target.classList.contains('tab') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.target.click(); }
+      return;
+    }
     const ctrl = e.ctrlKey && !e.altKey && !e.metaKey;
     if (e.key === 'Tab') { e.preventDefault(); complete(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); history(-1); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); history(1); }
-    else if (ctrl && (e.key === 'c' || e.key === 'C')) {
+    else if (ctrl && !e.shiftKey && (e.key === 'c' || e.key === 'C')) {
       // Ctrl-C copie s'il y a une sélection, sinon interrompt la ligne
-      const sel = String(G.getSelection ? G.getSelection() : '') || cmd.selectionStart !== cmd.selectionEnd;
-      if (!sel) { e.preventDefault(); interrupt(); }
+      if (!selText()) { e.preventDefault(); interrupt(); }
     } else if (ctrl && (e.key === 'l' || e.key === 'L')) { e.preventDefault(); clearScreen(); }
-    else if (ctrl && (e.key === 'u' || e.key === 'U')) { e.preventDefault(); cmd.value = cmd.value.slice(cmd.selectionStart || 0); cmd.setSelectionRange(0, 0); }
+    else if (ctrl && (e.key === 'u' || e.key === 'U')) { e.preventDefault(); cmd.value = cmd.value.slice(cmd.selectionStart || 0); cmd.setSelectionRange(0, 0); syncLine(); }
   });
 
-  // Ctrl+Shift+C copie la sélection et Ctrl+Shift+V colle, comme dans un vrai terminal Linux (Ctrl+C reste l'interruption)
+  // Presse-papiers
+  function selText() {
+    const inInput = D.activeElement === cmd && cmd.selectionStart !== cmd.selectionEnd;
+    return inInput ? cmd.value.slice(cmd.selectionStart, cmd.selectionEnd) : String(G.getSelection ? G.getSelection() : '');
+  }
+  function copyText(text) {
+    if (!text) return;
+    const old = () => { try { D.execCommand('copy'); } catch (err) { /* presse-papiers indisponible */ } };
+    try { if (G.navigator.clipboard && G.isSecureContext) G.navigator.clipboard.writeText(text).catch(old); else old(); } catch (err) { old(); }
+  }
+  // Lit le presse-papiers et l'écrit dans la ligne de commande (le navigateur peut demander l'autorisation une fois)
+  function pasteClip() {
+    const o = out, hint = () => print(U.C.dim + t('paste_hint') + U.C.r + '\n', o);
+    try {
+      G.navigator.clipboard.readText().then((s) => {
+        s = String(s || '').replace(/[\r\n]+$/, '').replace(/\r?\n/g, ' ');
+        if (s) { insertText(s); scrollDown(); }
+      }).catch(hint);
+    } catch (err) { hint(); }
+  }
+  let pasted = false;
+  D.addEventListener('paste', () => { pasted = true; }, true);
+  const isMac = /Mac|iPhone|iPad/.test((G.navigator && (G.navigator.platform || G.navigator.userAgent)) || '');
+
+  // Raccourcis d'un vrai terminal Linux : Ctrl+Shift+C copie, Ctrl+Shift+V colle, Ctrl+Shift+T ouvre un onglet,
+  // Ctrl+Shift+N une fenêtre (Ctrl+C reste l'interruption). Le navigateur garde souvent T et N pour lui.
   D.addEventListener('keydown', (e) => {
-    if (!e.ctrlKey || !e.shiftKey || e.altKey || e.metaKey || !isOpen('terminal') || !wins.terminal.classList.contains('active')) return;
+    if (!e.ctrlKey || !e.shiftKey || e.altKey || e.metaKey || !termActive()) return;
     const k = e.key.toLowerCase();
-    if (k === 'c') {
-      e.preventDefault();
-      const inInput = D.activeElement === cmd && cmd.selectionStart !== cmd.selectionEnd;
-      const text = inInput ? cmd.value.slice(cmd.selectionStart, cmd.selectionEnd) : String(G.getSelection ? G.getSelection() : '');
-      if (!text) return;
-      const old = () => { try { D.execCommand('copy'); } catch (err) { /* presse-papiers indisponible */ } };
-      try { if (G.navigator.clipboard && G.isSecureContext) G.navigator.clipboard.writeText(text).catch(old); else old(); } catch (err) { old(); }
-    } else if (k === 'v') cmd.focus({ preventScroll: true });   // le navigateur colle ensuite dans la ligne de commande
+    if (k === 'c') { e.preventDefault(); copyText(selText()); }
+    else if (k === 'v') {
+      cmd.focus({ preventScroll: true });
+      // Sur Mac, le navigateur ne colle pas avec Ctrl+Shift+V : on lit le presse-papiers nous-mêmes.
+      // Ailleurs on le laisse faire, et on ne prend le relais que s'il n'a rien collé.
+      if (isMac) { e.preventDefault(); pasteClip(); }
+      else { pasted = false; setTimeout(() => { if (!pasted) pasteClip(); }, 80); }
+    } else if (k === 't') { e.preventDefault(); openTab(cur.win); }
+    else if (k === 'n') { e.preventDefault(); openWin(); }
   }, true);
 
   // Un clic dans le terminal donne le focus à la ligne de commande (sauf si on sélectionne du texte)
-  term.addEventListener('click', () => { if (!String(G.getSelection ? G.getSelection() : '')) cmd.focus({ preventScroll: true }); });
+  desk.addEventListener('click', (e) => {
+    if (e.target.closest('.term') && !String(G.getSelection ? G.getSelection() : '')) cmd.focus({ preventScroll: true });
+  });
   D.addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || !isOpen('terminal') || !wins.terminal.classList.contains('active')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || !termActive()) return;
     const a = D.activeElement;
     if (a && /^(INPUT|TEXTAREA|BUTTON)$/.test(a.tagName)) return;
     if (e.key.length === 1 || e.key === 'Backspace') cmd.focus({ preventScroll: true });
   });
+  desk.addEventListener('focusin', (e) => {
+    const s = sessOf(e.target);
+    if (!s || e.target !== s.cmd) return;
+    if (s !== cur) use(s);
+    s.pane.classList.add('focus');
+    syncLine();
+  });
+  desk.addEventListener('focusout', (e) => { const s = sessOf(e.target); if (s) s.pane.classList.remove('focus'); });
+  desk.addEventListener('input', (e) => { if (e.target === cmd) { syncLine(); if (tty) scrollDown(); } });
+  D.addEventListener('selectionchange', () => { if (cur && D.activeElement === cmd) syncLine(); });
+  desk.addEventListener('keyup', (e) => { if (e.target === cmd) syncLine(); });
+
+  // Onglets : clic pour changer, ✕ pour fermer, + pour un onglet, ⧉ pour une fenêtre
+  desk.addEventListener('click', (e) => {
+    const w = e.target.closest('.win');
+    if (!w) return;
+    const act = e.target.closest('[data-tact]');
+    if (act) { if (act.getAttribute('data-tact') === 'tab') openTab(w.getAttribute('data-app')); else openWin(); return; }
+    const tab = e.target.closest('.tab');
+    const s = tab && sessions.find((x) => x.tab === tab);
+    if (!s) return;
+    if (e.target.closest('.tab-x')) closeSession(s);
+    else { use(s); cmd.focus({ preventScroll: true }); }
+  });
+
+  // Clic droit dans le terminal (ordinateur) : copier, coller, nouvel onglet, nouvelle fenêtre
+  desk.addEventListener('contextmenu', (e) => {
+    if (!tty || !e.target.closest('.term')) return;
+    e.preventDefault();
+    const text = selText(), items = [];
+    if (text) items.push({ label: t('t_copy'), fn: () => copyText(text) });
+    items.push({ label: t('t_paste'), fn: () => { cmd.focus({ preventScroll: true }); pasteClip(); } });
+    if (sessions.length < MAX_SESSIONS) {
+      items.push({ label: t('t_newtab'), fn: () => openTab(cur.win) });
+      if (!mobile()) items.push({ label: t('t_newwin'), fn: openWin });
+    }
+    if (sessions.length > 1) items.push({ label: t('t_closetab'), fn: () => closeSession(cur) });
+    showCtx(e.clientX, e.clientY, items);
+  });
 
   // Barre de touches mobile : pointerdown + preventDefault garde le clavier virtuel ouvert
-  const keys = $('keys');
-  keys.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
-  keys.addEventListener('click', (e) => {
-    const btn = e.target.closest('button');
+  desk.addEventListener('pointerdown', (e) => { if (e.target.closest('.keys button')) e.preventDefault(); });
+  desk.addEventListener('click', (e) => {
+    const btn = e.target.closest('.keys button');
     if (!btn) return;
     const k = btn.getAttribute('data-k');
     if (k === 'tab') complete();
@@ -451,8 +683,6 @@
     cmd.focus({ preventScroll: true });
     scrollDown();
   });
-
-  if (G.ResizeObserver) new G.ResizeObserver(() => updateCols()).observe(wins.terminal);
 
   /* ================================================================== */
   /* Fichye                                                              */
@@ -611,7 +841,7 @@
       showCtx(x, y, [
         { label: t('d_new_folder'), fn: () => newDeskItem(true) },
         { label: t('d_new_file'), fn: () => newDeskItem(false) },
-        { label: t('d_term_here'), fn: () => { openApp('terminal'); runLine('cd ~/Bureau'); } },
+        { label: t('d_term_here'), fn: () => { openApp(cur.win); runLine('cd ~/Bureau'); } },
       ]);
     }
   }
@@ -756,8 +986,8 @@
   function launchMission() {
     const it = game.current();
     if (!it) return;
-    termGreeted = true; // pas de bannière d'accueil : l'écran est réservé à la mission
-    openApp('terminal');
+    cur.greeted = true; // pas de bannière d'accueil : l'écran est réservé à la mission
+    openApp(cur.win);
     clearScreen();
     updateCols();
     print(game.briefing(it, true) + '\n');
@@ -869,7 +1099,7 @@
     ed = null;
     closeApp('editor');
     afterCommand('nano');
-    if (isOpen('terminal') && wins.terminal.classList.contains('active')) cmd.focus({ preventScroll: true });
+    if (termActive()) cmd.focus({ preventScroll: true });
   }
 
   $('ed-save').addEventListener('click', () => { saveEditor(); edText.focus(); });
@@ -912,16 +1142,13 @@
   function renderStatic() {
     D.documentElement.lang = K.i18n.lang === 'kr' ? 'ht' : 'fr';
     D.querySelectorAll('[data-i18n]').forEach((e) => { e.textContent = t(e.getAttribute('data-i18n')); });
-    D.querySelectorAll('[data-i18n-label]').forEach((e) => {
-      const s = t(e.getAttribute('data-i18n-label'));
-      e.setAttribute('aria-label', s); e.title = s;
-    });
+    localize(D);
     D.querySelectorAll('#dock button').forEach((b) => {
       const s = t('app_' + b.getAttribute('data-app'));
       b.setAttribute('aria-label', s); b.title = s;
     });
     $('btn-lang').textContent = K.i18n.lang === 'kr' ? 'FR' : 'KR';
-    cmd.setAttribute('aria-label', t('cmd_label'));
+    sessions.forEach((x) => { x.cmd.setAttribute('aria-label', t('cmd_label')); x.tabX.setAttribute('aria-label', t('t_closetab')); });
     edName.placeholder = t('ed_name');
     renderNet();
     renderClock();
@@ -934,6 +1161,7 @@
   /* Demaraj: biwo a parèt, okenn fenèt pa louvri poukont li             */
   /* ================================================================== */
   boot(false);
+  resetSessions();
   // Fon ekran: «TiShell OS» an ASCII
   (function () { const B = K.banner(999); $('wall-art').textContent = B.art.join('\n'); $('wall-credit').textContent = B.credit.trim(); })();
   renderStatic();
